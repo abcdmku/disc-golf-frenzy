@@ -108,7 +108,7 @@ try {
   await page.evaluate(() => {
     const save = JSON.parse(localStorage.getItem('disc-golf-frenzy.save'))
     save.arcade.bank = 750
-    save.arcade.cores = 4
+    save.arcade.cores = 8
     localStorage.setItem('disc-golf-frenzy.save', JSON.stringify(save))
   })
   await page.reload()
@@ -128,7 +128,7 @@ try {
   await click('[data-garage-tab=powers]')
   await click('[data-power=rockets]')
   const bought = await read()
-  assert.deepEqual([bought.arcade.skin, bought.arcade.bank, bought.arcade.cores], ['donut', 50, 0])
+  assert.deepEqual([bought.arcade.skin, bought.arcade.bank, bought.arcade.cores], ['donut', 150, 0])
   assert.equal(bought.arcade.levels.launch, 1)
   assert.deepEqual(bought.arcade.attached, ['rockets'])
   await snap('powers')

@@ -12,20 +12,20 @@ Each career starts from an empty save and buys the cheapest thing it can: coins 
 | -------------------------- | -------: | -----: |
 | First purchase             |        1 |      1 |
 | Warp Drive                 |        6 |      2 |
-| 10,000 ft                  |       30 |     10 |
-| 100,000 ft                 |       92 |     38 |
-| 1,000,000 ft               |      180 |     66 |
-| 10,000,000 ft              |      205 |     73 |
-| Every upgrade              |      208 |     76 |
-| Every power-up             |      204 |     72 |
-| Every disc                 |      281 |    121 |
-| Flight time for everything |    3.2 h |  1.9 h |
+| 10,000 ft                  |       18 |      6 |
+| 100,000 ft                 |       84 |     34 |
+| 1,000,000 ft               |      166 |     66 |
+| 10,000,000 ft              |      202 |     80 |
+| Every upgrade              |      201 |     81 |
+| Every power-up             |      201 |     79 |
+| Every disc                 |      285 |    137 |
+| Flight time for everything |    4.3 h |  2.8 h |
 
 The first release took the same keyboard pilot 19 throws to reach a million feet and 24 to own everything.
 
 ## Currencies
 
-**Coins** come from the run itself: pickups, hoops, chains and track flown. A distance bonus of `(1 + feet / 1,000) ^ 0.6` multiplies them, then the disc's own multiplier, then Lucky Star. A first run pays a few hundred and a ten-million-foot run with a late disc pays hundreds of thousands. Coins buy discs and upgrades.
+**Coins** come from the run itself: pickups, hoops, chains and track flown. A distance bonus of `(1 + feet / 1,000) ^ 0.6` multiplies them, then the disc's own multiplier, then Payday Star. A first run pays a few hundred and a ten-million-foot run with a late disc pays hundreds of thousands. Coins buy discs and upgrades.
 
 **Warp Cores** are rare. One floats off the main line every fourth row, every sixth hoop in a chain earns one and a mystery box sometimes holds one. Cores buy power-ups, slots and wormholes. Leaving mid-flight returns the cores you spent and forfeits what you found.
 
@@ -36,17 +36,17 @@ The first release took the same keyboard pilot 19 throws to reach a million feet
 | Disc        | Rarity    | Coins |      Price | Speed | Glide | Bounce | Steering |
 | ----------- | --------- | ----: | ---------: | ----: | ----: | -----: | -------: |
 | Your disc   | Common    |    ×1 |       Free |     5 |     5 |      5 |        5 |
-| Glaze Craze | Common    |  ×1.1 |        600 |     5 |     5 |      8 |        5 |
-| Drop Beat   | Uncommon  |  ×1.2 |      2,000 |     5 |     8 |      5 |        6 |
-| Hot Pie     | Uncommon  | ×1.35 |      6,000 |     6 |     6 |      6 |        8 |
-| Burnout     | Rare      |  ×1.5 |     18,000 |     7 |     4 |     10 |        6 |
-| Buzz Kill   | Rare      | ×1.75 |     45,000 |     9 |     5 |      6 |        6 |
-| UFO         | Epic      |    ×2 |    110,000 |     7 |     9 |      5 |        8 |
-| Jackpot     | Epic      |    ×3 |    300,000 |     7 |     7 |      8 |        7 |
-| Air Shark   | Legendary |  ×2.5 |    500,000 |     8 |     7 |      7 |       10 |
-| Meteor      | Legendary | ×3.25 |  1,250,000 |    10 |     5 |     10 |        7 |
-| Halo        | Mythic    |    ×4 |  4,000,000 |     9 |    10 |      7 |        8 |
-| Singularity | Secret    |    ×6 | 25,000,000 |    10 |    10 |     10 |       10 |
+| Glaze Craze | Common    |  ×1.1 |        500 |     5 |     5 |      8 |        5 |
+| Drop Beat   | Uncommon  |  ×1.2 |      1,500 |     5 |     8 |      5 |        6 |
+| Hot Pie     | Uncommon  | ×1.35 |      5,000 |     6 |     6 |      6 |        8 |
+| Burnout     | Rare      |  ×1.5 |     12,000 |     7 |     4 |     10 |        6 |
+| Buzz Kill   | Rare      | ×1.75 |     30,000 |     9 |     5 |      6 |        6 |
+| UFO         | Epic      |    ×2 |     75,000 |     7 |     9 |      5 |        8 |
+| Jackpot     | Epic      |  ×2.5 |    250,000 |     7 |     7 |      8 |        7 |
+| Air Shark   | Legendary |    ×3 |  1,500,000 |     8 |     7 |      7 |       10 |
+| Meteor      | Legendary |  ×3.5 |  5,000,000 |    10 |     5 |     10 |        7 |
+| Halo        | Mythic    | ×4.25 | 12,000,000 |     9 |    10 |      7 |        8 |
+| Singularity | Secret    |    ×5 | 25,000,000 |    10 |    10 |     10 |       10 |
 
 ## Power-ups
 
@@ -54,16 +54,16 @@ The first release took the same keyboard pilot 19 throws to reach a million feet
 
 | Part         | Rarity    | Cores per level              | At full level                |
 | ------------ | --------- | ---------------------------- | ---------------------------- |
-| Warp Drive   | Mythic    | 4, 7, 12, 18, 26, 36, 50, 70 | 4,921,260 ft wormholes       |
-| Rocket Pods  | Rare      | 4, 11, 24                    | Three two-second burns a run |
-| Boom Charge  | Uncommon  | 4, 10, 22                    | Three blasts a run           |
+| Warp Drive   | Signature | 4, 7, 12, 18, 26, 36, 50, 70 | 4,921,260 ft wormholes       |
+| Rocket Pods  | Rare      | 8, 16, 30                    | Three two-second burns a run |
+| Boom Charge  | Uncommon  | 5, 11, 24                    | Three blasts a run           |
 | Glider Wings | Common    | 3, 8, 18                     | 36% slower fall              |
-| Second Wind  | Epic      | 6, 14, 30                    | Two rescues a run            |
-| Wingmen      | Rare      | 5, 12, 26                    | Much wider reach             |
-| Gyro Ring    | Uncommon  | 4, 9, 20                     | Saves a chain three times    |
-| Lucky Star   | Legendary | 5, 13, 28                    | 50% more coins               |
+| Second Wind  | Epic      | 14, 24, 40                   | Two rescues a run            |
+| Wingmen      | Rare      | 8, 16, 30                    | Much wider reach             |
+| Gyro Ring    | Uncommon  | 5, 11, 24                    | Saves a chain three times    |
+| Payday Star  | Legendary | 22, 34, 55                   | 50% more coins               |
 
-A wormhole opens only when the player presses its button. It costs one core, then two, four and eight for each further one in the same run, with 180 m of track between them. The open gate reels the disc in, so a paid core is never wasted, and hoops skipped on the way in don't break a chain. A lucky supernova doubles the range (8 to 15% of the time). Boosting inside the tunnel adds 50%.
+A wormhole opens only when the player presses its button. It costs one core, then two, four and eight for each further one in the same run, with 180 m of track between them. The open gate reels the disc in, so a paid core is never wasted, and hoops skipped on the way in don't break a chain. Every eighth wormhole is a supernova with double the range, and the garage counts down to it. Nothing bought with cores is random. Boosting inside the tunnel adds 50%.
 
 ## Throws and track
 

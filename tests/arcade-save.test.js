@@ -185,7 +185,8 @@ test('rarer discs cost more, pay more and use the shared rarity ladder', () => {
   for (const p of POWERS) assert.ok(RARITY_COLORS[p.rarity], p.id)
   const pay = (extra) => awardRun(fresh(), { ...sample, ...extra }).earned
   const base = pay({})
-  assert.ok(Math.abs(pay({ ride: 'halo' }) / base - 4) < 0.03)
+  for (let i = 1; i < DISCS.length; i++) assert.ok(DISCS[i].coins > DISCS[i - 1].coins)
+  assert.ok(Math.abs(pay({ ride: 'shark' }) / base - 3) < 0.03)
   assert.ok(Math.abs(pay({ powers: { lucky: 3 } }) / base - 1.5) < 0.03)
 })
 
@@ -193,9 +194,10 @@ test('cores settle once per finished run and can never go negative', () => {
   const save = fresh()
   const a = arcade(save)
   a.cores = 3
-  const run = { ...sample, coresFound: 2, coresSpent: 3 }
+  const run = { ...sample, coresFound: 2, coresSpent: 3, jumps: 2 }
   assert.equal(awardRun(save, run).cores, 2)
   assert.equal(a.cores, 2)
+  assert.equal(a.wormholes, 2)
   assert.deepEqual(awardRun(save, run), empty)
   assert.equal(a.cores, 2)
   assert.deepEqual(awardRun(save, { ...sample, coresSpent: 3 }), empty)
@@ -353,6 +355,7 @@ test('repair only invalid arcade fields and keep valid individual purchases and 
   assert.deepEqual(a, {
     rev: 2,
     cores: 0,
+    wormholes: 0,
     bank: 73,
     spent: 0,
     runs: 0,

@@ -13,6 +13,11 @@ export const gateCost = (jumps) => 2 ** jumps
 export const REST = 180
 const LEAD = 34
 
+// Every eighth wormhole a player opens is a supernova with double the range.
+// It's a promise, not a roll: the game always shows how many are left.
+export const SUPERNOVA = 8
+export const untilSupernova = (opened) => SUPERNOVA - (opened % SUPERNOVA)
+
 export function gateReady(r) {
   return (
     !!r.powers.warp &&
@@ -57,9 +62,7 @@ export function approachGate(r) {
 
 export function enterGate(r) {
   const tier = r.powers.warp
-  // Stable on a retry of the same track.
-  const dice = (Math.imul(r.seed ^ Math.imul(r.jumps + 1, 0x9e3779b9), 0x85ebca6b) >>> 0) % 100
-  const type = dice < 7 + tier ? 'supernova' : 'wormhole'
+  const type = untilSupernova(r.wormholes + r.jumps) === 1 ? 'supernova' : 'wormhole'
   r.warp = {
     progress: 0,
     elapsed: 0,

@@ -38,7 +38,7 @@ export function arcade(save) {
   if (!isObject(save.arcade)) save.arcade = {}
   const a = save.arcade
   if (a.rev !== 2) modernize(a)
-  for (const key of ['runs', 'bank', 'cores', 'spent']) if (!isCount(a[key])) a[key] = 0
+  for (const key of ['runs', 'bank', 'cores', 'spent', 'wormholes']) if (!isCount(a[key])) a[key] = 0
   if (!isCount(a.bank + a.spent)) a.spent = 0
   if (!isObject(a.best)) a.best = {}
   for (const key of ['score', 'hoops', 'combo']) if (!isCount(a.best[key])) a.best[key] = 0
@@ -69,6 +69,7 @@ export function loadout(save) {
     levels: { ...a.levels },
     powers: Object.fromEntries(a.attached.map((id) => [id, a.powers[id]])),
     cores: a.cores,
+    wormholes: a.wormholes,
   }
 }
 
@@ -181,6 +182,7 @@ export function awardRun(save, run) {
   a.runs++
   a.bank += earned
   a.cores = cores
+  a.wormholes += jumps
   const records = []
   for (const [key, value] of Object.entries({ score, distance, hoops, combo })) {
     if (value > a.best[key]) {

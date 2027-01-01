@@ -45,7 +45,7 @@ try {
     await page.screenshot({ path: '.tmp/jump-' + (touch ? 'phone-' : '') + name + '.png' })
   }
   const save = fresh()
-  Object.assign(arcade(save), { bank: 600000, cores: 230 })
+  Object.assign(arcade(save), { bank: 1600000, cores: 230 })
   Object.assign(save.arcade.best, { distance: 43567890, score: 123456, combo: 15, hoops: 122 })
   await page.addInitScript(
     ([k, data]) => {
@@ -62,7 +62,7 @@ try {
     assert.equal((await read()).powers.warp, tier)
   }
   await snap('drive')
-  assert.deepEqual([(await read()).bank, (await read()).cores], [600000, 7])
+  assert.deepEqual([(await read()).bank, (await read()).cores], [1600000, 7])
   await click('[data-garage-tab=discs]')
   await click('[data-disc=shark]')
   await click('[data-throw]')

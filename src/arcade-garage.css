@@ -153,13 +153,12 @@
   color: #201345;
   background: var(--tier);
 }
-.fg-rarity[data-rarity='Secret'],
-.fg-rarity[data-rarity='Epic'],
-.fg-rarity[data-rarity='Mythic'] {
-  color: #fff;
-}
 .fg-rarity[data-rarity='Secret'] {
-  box-shadow: inset 0 0 0 2px #a44dff;
+  color: #fff;
+  background: #15101f;
+  box-shadow:
+    inset 0 0 0 2px #ff7af6,
+    0 0 8px #7df9ff;
 }
 
 .fg-garage .fg-buy,

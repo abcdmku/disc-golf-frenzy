@@ -2,7 +2,7 @@ import { stats } from './discs.js'
 import { setScene, updateAudio } from './audio.js'
 import { icon, art } from './graphics.js'
 import { createRun, stepRun, STEP } from './arcade-physics.js'
-import { jumpMeters, boostWindow, gateCost, gateReady } from './arcade-warp.js'
+import { jumpMeters, boostWindow, gateCost, gateReady, untilSupernova } from './arcade-warp.js'
 import {
   MAX_SLOTS,
   UPGRADES,
@@ -297,7 +297,14 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
       const toll = gateCost(run.jumps)
       const ready =
         id === 'warp' ? gateReady(run) && run.cores >= toll : run.uses[id] > 0 && !run.gate && !w
-      text('use-' + id, id !== 'warp' ? '×' + run.uses[id] : warping ? '···' : String(toll))
+      text(
+        'use-' + id,
+        id !== 'warp'
+          ? '×' + run.uses[id]
+          : warping
+            ? '···'
+            : toll + (untilSupernova(run.wormholes + run.jumps) === 1 ? ' ×2' : ''),
+      )
       el.classList.toggle('empty', !ready)
       el.classList.toggle('on', !!warping || (id === 'rockets' && run.rocket > 0))
     }
@@ -487,7 +494,7 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
        <p><b>One throw. Go as far as you can.</b> Grab the disc, pull back for power and flick forward. A straight, fast flick adds speed. You can also hold Throw or Space and release at full charge. Arrow keys set loft and aim.</p>
        <p>${ring}<span><b>Chain the hoops.</b> Steer with the arrows, A/D or a drag. Hoops add points and refill fuel. Miss one and the chain resets.</span></p>
        <p>${art('rocket')}<span><b>Hold Boost</b> or Space to climb. Press <b>Slam</b> or S to dive for a rebound. Aim for bombs, trampolines and mystery boxes.</span></p>
-       <p>${core}<span><b>Collect Warp Cores.</b> They float off the main line, and every sixth hoop in a chain earns one. Spend them in the garage on power-ups you clip onto your disc. Some get a button in flight (E, Q or R). Warp Drive spends cores to open a wormhole, and each one in the same run costs double.</span></p>
+       <p>${core}<span><b>Collect Warp Cores.</b> They float off the main line, and every sixth hoop in a chain earns one. Spend them in the garage on power-ups you clip onto your disc. Some get a button in flight (E, Q or R). Warp Drive spends cores to open a wormhole, and each one in the same run costs double. Every eighth wormhole is a supernova with double the range.</span></p>
        <p>${coin}<span>Spend coins in the garage on discs and upgrades. Rarer discs multiply every coin you earn. Your golf wallet and round are separate.</span></p>
        <small>Gamepad · Left stick aims and steers. A throws and boosts. B slams. Y, X and RB use power-ups. Start pauses.</small>
      </div>

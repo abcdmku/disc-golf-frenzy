@@ -1,7 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { STEP, createRun, stepRun } from '../src/arcade-physics.js'
-import { boostWindow, gateCost, gateReady, jumpMeters, REST } from '../src/arcade-warp.js'
+import {
+  boostWindow,
+  gateCost,
+  gateReady,
+  jumpMeters,
+  REST,
+  untilSupernova,
+} from '../src/arcade-warp.js'
 
 const fly = (run, until, input = () => ({})) => {
   while (!until(run) && !run.done && run.time < 120) stepRun(run, input(run))
@@ -150,15 +157,23 @@ test('a boost inside the window grants exactly one slingshot', () => {
   assert.ok(!boostWindow(0.31) && boostWindow(0.32) && boostWindow(0.73) && !boostWindow(0.74))
 })
 
-test('wormholes repeat on a retry and a rare supernova doubles the range', () => {
-  const kinds = new Set()
-  for (let seed = 1; seed <= 60; seed++) {
-    const { warp } = jump(4, { seed })
-    assert.deepEqual(warp, jump(4, { seed }).warp)
-    assert.equal(warp.meters, jumpMeters(4) * { wormhole: 1, supernova: 2 }[warp.type])
-    kinds.add(warp.type)
+test('every eighth wormhole is a supernova, never a surprise', () => {
+  const kind = (wormholes, seed) => {
+    const run = createRun({ seed, powers: { warp: 4 }, cores: 1, wormholes })
+    fly(run, gateReady)
+    stepRun(run, { use: 'warp' })
+    return fly(run, (r) => r.warp).warp
   }
-  assert.deepEqual(kinds, new Set(['wormhole', 'supernova']))
+  for (let opened = 0; opened < 17; opened++) {
+    const nova = opened === 7 || opened === 15
+    assert.equal(untilSupernova(opened) === 1, nova)
+    // The track seed plays no part in it.
+    for (const seed of [1, 2, 99]) {
+      const warp = kind(opened, seed)
+      assert.equal(warp.type, nova ? 'supernova' : 'wormhole')
+      assert.equal(warp.meters, jumpMeters(4) * (nova ? 2 : 1))
+    }
+  }
 })
 
 test('one core grows from thousands of feet to millions as the drive improves', () => {

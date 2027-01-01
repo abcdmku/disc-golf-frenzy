@@ -14,7 +14,7 @@ import {
 } from './arcade-save.js'
 import { DISCS, RARITY_COLORS } from './arcade-discs.js'
 import { POWERS, powerById } from './arcade-powers.js'
-import { jumpMeters } from './arcade-warp.js'
+import { jumpMeters, untilSupernova } from './arcade-warp.js'
 import { stats } from './discs.js'
 import { discImage } from './cosmetics.js'
 import { icon } from './graphics.js'
@@ -123,7 +123,7 @@ function powers(a, distance) {
       <div class="fg-icon">${picture('powers/' + id)}</div>
       <div class="fg-text">
         <h3>${name}</h3>${badge(rarity)}
-        <p>${description}</p>
+        <p>${description}${id === 'warp' && level ? ` Supernova in ${untilSupernova(a.wormholes)}.` : ''}</p>
         <p class="fg-effect">${level ? effect(power, level) : ''}${level && cost !== null ? ' → ' : ''}${cost === null ? '' : effect(power, level + 1)}</p>
         ${pips(level, prices.length)}
       </div>

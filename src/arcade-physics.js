@@ -53,6 +53,7 @@ export function createRun({
   power = 1,
   flick = 0,
   cores = 0,
+  wormholes = 0,
 } = {}) {
   levels = {
     launch: level(levels.launch),
@@ -96,6 +97,7 @@ export function createRun({
     warpSpeed: 0,
     // Cores carried from the garage. Spent ones open wormhole gates.
     cores,
+    wormholes,
     coresFound: 0,
     coresSpent: 0,
     gate: null,

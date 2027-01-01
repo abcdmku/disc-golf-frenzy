@@ -15,7 +15,7 @@ Throw as far as you can in one shot. Chain hoops, collect coins and Warp Cores, 
 - **Collect discs.** Twelve discs run from Common to Secret. Each has its own speed, glide, bounce and steering, and rarer ones multiply every coin you earn.
 - **Upgrade.** Coins buy ten levels each of Power Rim, Rubber Bumper, Jet Nozzles and Tractor Coils. They bolt onto whichever disc you throw.
 - **Attach power-ups.** Warp Cores unlock eight parts, including rockets, wings, a boom charge and Warp Drive. Clip on up to three. Active ones get a button in flight (E, Q or R). Cores float off the main line, and every sixth hoop in a chain earns one.
-- **Open a wormhole.** Warp Drive spends cores in flight to jump from 1,378 ft up to 4,921,260 ft. Each extra wormhole in the same run costs twice as many. Hold Boost in the tunnel for 50% more.
+- **Open a wormhole.** Warp Drive spends cores in flight to jump from 1,378 ft up to 4,921,260 ft. Each extra wormhole in the same run costs twice as many. Hold Boost in the tunnel for 50% more. Every eighth one is a supernova with double the range.
 - **Throw again.** Same track repeats the course. Finished runs save in this browser. Leaving mid-flight forfeits the run. **Start over** in the garage clears Frenzy progress and keeps your golf save.
 
 ![Opening a wormhole with Warp Cores](docs/frenzy-warp.webp)
