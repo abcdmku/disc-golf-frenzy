@@ -66,7 +66,7 @@ export function guide(ctx) {
   ctx.modal(
     'How to play',
     `<section class="stack">
-    <div><h3>Frenzy Arcade</h3>Hold Launch to charge your cannon, then release. Steer for hoops, scoop up bolts and hit bombs for airtime. Hold Boost to climb or use Slam to bounce. Spend bolts on Warp Drive to jump between worlds. Hold Boost in a tunnel for 50% more distance.</div>
+    <div><h3>Frenzy Arcade</h3>Pull the disc back and flick to throw. Steer for hoops, grab coins and hit bombs for airtime. Hold Boost to climb or use Slam to bounce. Spend coins on discs and upgrades, and Warp Cores on power-ups you clip onto your disc.</div>
     <div><h3>Reach the basket</h3>Take as few throws as possible. Every stroke counts, including a penalty for water, ravines and out of bounds. Any completed round advances the campaign.</div>
     <div><h3>Aim and shape</h3>Drag the course left or right to aim and up or down to adjust loft. Tap the map or press ${key('KeyM')} to measure distance and elevation. The dots estimate the start of your flight. The wind arrow points downwind.</div>
     <div><h3>Throw</h3>Flick the disc straight up to use the selected power. To set power by hand, pull down first. The mint mark shows your original setting. A faster flick adds spin. A crooked stroke adds wobble.</div>
@@ -93,7 +93,7 @@ export function settings(ctx, data) {
       <h2>${icon('Volume2')} Sound</h2>
       ${toggle('muted', 'Mute all')}
       ${slider('music', 'Music')}${slider('sfx', 'Sound effects')}${slider('siren', 'Tornado siren')}
-      <p class="muted">Weather warnings and story captions are always visible.</p>
+      <p class="muted">Weather warnings are always visible.</p>
     </div>
     <div class="panel stack">
       <h2>${icon('Monitor')} Display</h2>
@@ -121,7 +121,6 @@ export function settings(ctx, data) {
       <h2>${icon('BookOpen')} Player guide</h2>
       <button class="btn light" data-keys>Keyboard controls</button>
       <button class="btn light" data-help>How to play</button>
-      <button class="btn light" data-nav="intro">Watch intro</button>
       <button class="btn" data-lessons>Restart tutorial</button>
       <p class="muted">Progress saves automatically in this browser. Restarting the tutorial keeps your discs, records and wallet.</p>
     </div>
@@ -142,6 +141,6 @@ export function settings(ctx, data) {
   root.querySelector('[data-lessons]').onclick = () => {
     save.tutorial = 0
     ctx.commit()
-    ctx.go('story')
+    ctx.go('hub')
   }
 }

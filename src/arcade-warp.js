@@ -1,38 +1,78 @@
-// The next playable section starts at the far mouth of a jump. Use its
-// local coordinate for collision precision and world distance for records.
+// A wormhole only ever opens when the pilot spends Warp Cores on it. Nothing
+// on the track charges one or pulls the rider back in, so a jump can't repeat.
+// The next playable section starts at the far mouth. Use its local coordinate
+// for collision precision and world distance for records.
 const ranges = [0, 420, 1400, 4400, 14200, 45000, 145000, 465000, 1500000]
 export const driveLevel = (n) => Math.min(ranges.length - 1, Math.max(0, Math.trunc(n) || 0))
 export const jumpMeters = (level) => ranges[driveLevel(level)]
 export const boostWindow = (u) => u >= 0.32 && u <= 0.73
 
-export function enterWarp(r, portal) {
-  const tier = r.levels.drive
-  if (!tier || r.warpCharge < 100 || r.z < r.nextWarp || r.grounded || r.vz < 10) return
-  // Stable on a retry. A gate from a mystery box overrides the usual draw.
-  const dice = (Math.imul(r.seed ^ Math.imul(r.jumps + 1, 0x9e3779b9), 0x85ebca6b) >>> 0) % 100
-  const type = portal
-    ? 'wormhole'
-    : dice < 7 + tier
-      ? 'supernova'
-      : dice < 38 + tier * 2
-        ? 'wormhole'
-        : 'warp'
-  const meters = Math.round(
-    jumpMeters(tier) * (type === 'supernova' ? 2 : type === 'wormhole' ? 1.5 : 1),
+// Each extra wormhole in the same run costs twice as much as the last, and the
+// rider has to fly a real stretch of track before opening another.
+export const gateCost = (jumps) => 2 ** jumps
+export const REST = 180
+const LEAD = 34
+
+export function gateReady(r) {
+  return (
+    !!r.powers.warp &&
+    !r.gate &&
+    !r.warp &&
+    !r.grounded &&
+    !r.done &&
+    r.time > 0.7 &&
+    r.vz > 9 &&
+    r.z >= r.nextGate
   )
+}
+
+export function openGate(r) {
+  const cost = gateCost(r.jumps)
+  if (!gateReady(r) || r.cores < cost) return false
+  r.cores -= cost
+  r.coresSpent += cost
+  r.gate = {
+    x: Math.max(-7, Math.min(7, r.x + r.vx * 0.3)),
+    y: Math.max(6, Math.min(13, r.y + 1)),
+    z: r.z + LEAD,
+    from: r.z,
+    time: r.time,
+  }
+  r.diving = r.boosting = false
+  // Clear the stage around the mouth. Skipped hoops never break a chain.
+  for (const o of r.objects) if (Math.abs(o.z - r.gate.z) < 11) o.hit = true
+  return cost
+}
+
+// The open mouth reels the rider in along a closing curve, so an opened gate
+// can't be missed and never wastes the core.
+export function approachGate(r) {
+  const g = r.gate
+  r.vz = Math.max(r.vz, 34)
+  const left = Math.max(1 / 120, (g.z - r.z) / r.vz)
+  const pull = Math.min(1, 0.05 + ((r.z - g.from) / (g.z - g.from)) ** 2)
+  r.vx += ((g.x - r.x) / left - r.vx) * pull
+  r.vy += ((g.y - r.y) / left - r.vy) * pull
+}
+
+export function enterGate(r) {
+  const tier = r.powers.warp
+  // Stable on a retry of the same track.
+  const dice = (Math.imul(r.seed ^ Math.imul(r.jumps + 1, 0x9e3779b9), 0x85ebca6b) >>> 0) % 100
+  const type = dice < 7 + tier ? 'supernova' : 'wormhole'
   r.warp = {
     progress: 0,
     elapsed: 0,
     duration: r.jumps === 0 ? 1.65 : 1.4,
     type,
     tier,
-    meters,
+    meters: jumpMeters(tier) * (type === 'supernova' ? 2 : 1),
     extra: 0,
     boostAt: null,
   }
+  r.gate = null
   r.jumps++
-  r.warpCharge = 0
-  r.nextWarp = r.z + Math.min(280, 110 + r.jumps * 23)
+  r.nextGate = r.z + REST
   r.boosting = false
   return type
 }
@@ -66,6 +106,7 @@ export function travelWarp(r, dt, boost) {
   r.warp = null
   r.warpSpeed = 0
   r.vz = Math.min(r.speedLimit, r.vz + 2 + w.tier * 0.32 + (w.extra ? 3 : 0))
-  if (!r.diving) r.vy = Math.max(r.vy, Math.min(4, 6 - r.y * 0.36))
+  r.vx *= 0.3
+  r.vy = Math.min(4, 6 - r.y * 0.36)
   r.fuel = Math.min(100, r.fuel + (w.extra ? 10 : 4))
 }

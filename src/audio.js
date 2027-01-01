@@ -201,7 +201,7 @@ function storm() {
 function mixMusic() {
   const challenge = scene === 'daily' || scene === 'weekly' || scene === 'challenges'
   const paused = scene === 'pause'
-  const volume = paused ? 0.14 : scene === 'story' ? 0.39 : weather ? 0.51 : 0.74
+  const volume = paused ? 0.14 : weather ? 0.51 : 0.74
   fade(music.gain, volume * clamp(settings.music ?? 0.35), 0.12)
   fade(filter.frequency, paused ? 720 : weather && !storm() && !challenge ? 3700 : 17000, 0.24)
   if (track) fade(track.playbackRate, storm() ? 1.14 : challenge ? 1.06 : 1, 0.55)

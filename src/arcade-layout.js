@@ -1,6 +1,6 @@
 import { randomStream } from './courses.js'
 
-// Each entry describes a 100 m passage, in four rows of [x, y, optional
+// Each entry describes a 144 m passage, in four rows of [x, y, optional
 // second x, second y]. The main line stays within steering range while
 // the alternate openings offer a shortcut high above or across the lane.
 // prettier-ignore
@@ -15,9 +15,9 @@ const lines = [
 
 // Prefer different surprises in the beach, candy and space sections.
 const specials = [
-  ['rocket', 'magnet', 'balloon', 'box', 'balloon', 'bomb', 'portal'],
-  ['box', 'rocket', 'magnet', 'balloon', 'box', 'bomb', 'magnet'],
-  ['portal', 'rocket', 'magnet', 'box', 'portal', 'balloon', 'rocket'],
+  ['balloon', 'rocket', 'box', 'balloon', 'magnet'],
+  ['box', 'balloon', 'magnet', 'box', 'rocket'],
+  ['rocket', 'box', 'magnet', 'rocket', 'balloon'],
 ]
 const pick = (rng, choices) => choices[Math.floor(rng() * choices.length)]
 const side = (rng) => (rng() < 0.5 ? -1 : 1)
@@ -26,100 +26,91 @@ function route(seed, row) {
   const section = Math.floor(row / 4)
   const beat = row % 4
   // Seed per section, independent of frame rate or how many pickups a
-  // player has consumed. This also supports jumping ahead after a portal.
+  // player has consumed. Tests can also jump ahead.
   const rng = randomStream(seed ^ Math.imul(section, 0x9e3779b1))
   const dir = side(rng)
   if (!section) {
-    // The first two hoops follow a normal full-charge flight. A separate
-    // high route rewards a steep launch, while the lower one feeds a rebound.
+    // The first hoop follows a normal full-charge flight and the next
+    // ones teach steering, one at a time.
     return [
       { x: 0, y: 8, r: 4.3 },
-      { x: dir * (1 + rng()), y: 10, r: 4.2, wing: [-dir * 5, 19] },
-      { x: dir * (2.6 + rng()), y: 7, r: 4.1, wing: [-dir * 3, 17.5] },
-      { x: dir * 1.6, y: 8.5, r: 4.3 },
+      { x: dir * (1 + rng()), y: 9, r: 4.2 },
+      { x: dir * (2.2 + rng()), y: 10, r: 4.2 },
+      { x: dir * 1.6, y: 10, r: 4.3 },
     ][beat]
   }
-  const zone = Math.floor(section / 3) % 3
+  const zone = Math.floor((row * ROW) / 300) % 3
   // Avoid repeating a pattern in the same biome, with the sequence and
   // handedness changing between runs and laps.
   const shift = Math.floor(randomStream(seed ^ Math.imul(Math.floor(section / 3) + 1, 0x27d4eb2d))() * 3)
   const pattern = ((section + shift) % 3) + (rng() < 0.5 ? 0 : 3)
   const [x, y, wingX, wingY] = lines[pattern][beat]
   const height = zone === 2 ? 1.4 : 0
+  // Roughly one row in five offers a second, higher opening to choose.
+  const fork = (rng() + beat / 2) % 1 < 0.42
 
   return {
     x: dir * x || 0,
     y: y + height,
     r: y <= 6 ? 3.6 : 3.9 + rng() * 0.5,
-    wing: wingX === undefined ? null : [dir * wingX, wingY + height],
+    wing: wingX === undefined || !fork ? null : [dir * wingX, wingY + height],
   }
 }
 
+// One decision per row: a hoop, and a single toy halfway to the next one.
+// Keep open air between them so the following hoop is always readable.
+export const ROW = 36
+const HOOP = 17
+// A Warp Core replaces the toy on every fourth row, out toward the rail and
+// off the easy line, so grabbing one means steering away and back.
+const CORE_EVERY = 4
+
 function spawn(objects, seed, row) {
   const rng = randomStream(seed ^ Math.imul(row + 1, 0x85ebca6b))
-  const base = row * 25
+  const base = row * ROW
   const zone = Math.floor(base / 300) % 3
-  const beat = row % 4
-  const gate = route(seed, row)
+  const hoop = route(seed, row)
   const previous = row ? route(seed, row - 1) : { x: 0, y: 3.6 }
   const batch = []
-  function add(type, x, y, z, r) {
-    const item = { type, x, y, z: base + z, r, row, hit: false }
-    batch.push(item)
-  }
-  add('hoop', gate.x, gate.y, 17, gate.r)
-  if (gate.wing) add('hoop', ...gate.wing, 17, 3.7)
+  const add = (type, x, y, z, r) => batch.push({ type, x, y, z: base + z, r, row, hit: false })
+  add('hoop', hoop.x, hoop.y, HOOP, hoop.r)
+  if (hoop.wing) add('hoop', ...hoop.wing, HOOP, 3.7)
 
-  // Ground pickups keep low throws alive. Vary the side and height of the
-  // next kick so steering and timing a dive beat simply holding boost.
-  if (row) {
+  if (row === 2 || row === 3) {
+    // A runway of trampolines under the opening hoops. Every launch upgrade
+    // lands farther out, so the line is long enough to catch all of them.
+    for (const z of row === 2 ? [-1, 13.5] : [-8, 6.5]) add('trampoline', side(rng) * 0.6, 1.2, z, 3.2)
+  } else if (row) {
     const dir = side(rng)
-    const pad = row === 1 || (row !== 2 && rng() < 0.48)
-    if (row < 4 || beat !== 3) {
-      const kickX = row < 4 ? dir * (row === 2 ? 2 : 1.4) : dir * ((beat === 0 ? 1.9 : 4) + rng() * 6.8)
-      add(pad ? 'trampoline' : 'bomb', kickX, pad ? 1.2 : 2.1, 5 + rng() * 3, pad ? 2.9 : 2.5)
-    }
-
-    // Offer a special off the through-line, or a high-altitude catch for
-    // launches that clear the gates. Occasionally line a surprise up with
-    // the natural descent from the main path.
-    const high = row > 3 && beat === 3
-    const surprise = row === 2 || (!high && row > 3 && rng() < 0.21)
-    let x, y
-    if (row === 3) {
-      // A second catch on the upper deck for upgraded launches and lob
-      // shots, directly above the last ground rebound of the opening.
-      x = dir * (1 + rng())
-      y = 12 + rng() * 2
-    } else if (row === 2 && rng() < 0.46) {
-      // Alternate a descending tap-shot catch with the full-charge one.
-      x = Math.sign(gate.x) * 1.2
-      y = 7.85
-    } else if (surprise) {
-      x = (gate.x + previous.x) * 0.5
-      y = Math.max(8, (gate.y + previous.y) * 0.5 + 1)
-    } else if (high) {
-      x = dir * rng() * 5
-      y = 18 + rng() * 8
+    const z = -2 + rng() * 4
+    if (row % CORE_EVERY === 0) {
+      const away = -Math.sign(hoop.x + previous.x || dir)
+      add('core', away * (4.5 + rng() * 3.5), 6.5 + rng() * 4.5, z, 2)
+    } else if (row === 1 || rng() < 0.56) {
+      // Ground kicks keep low throws alive, off to one side of the line.
+      const pad = row === 1 || rng() < 0.5
+      const x = dir * (row === 1 ? 1.5 : 1.8 + rng() * 6.5)
+      add(pad ? 'trampoline' : 'bomb', x, pad ? 1.2 : 2.1, z, pad ? 2.9 : 2.5)
     } else {
-      x = -Math.sign(gate.x || dir) * (7 + rng() * 3)
-      y = 8 + rng() * 6
+      // Or a special in the air, between the two hoops or off to one side.
+      const near = rng() < 0.6
+      const x = near ? (hoop.x + previous.x) * 0.5 : dir * (5 + rng() * 4)
+      const y = near ? Math.max(8, (hoop.y + previous.y) * 0.5 + 1) : 8 + rng() * 7
+      add(pick(rng, specials[zone]), x, y, z, 2.3)
     }
-    const special = pick(rng, specials[zone])
-    add(special, x, y, 4 + rng() * 3, special === 'portal' ? 2.8 : 2.3)
   }
 
-  // Coin ribbons draw the intended arc before a gate. Split the trail off
-  // to a bonus route on some sections, then meet the main line again.
-  const bonus = row > 3 && gate.wing && rng() < 0.45
-  const [tx, ty] = bonus ? gate.wing : [gate.x, gate.y]
-  const [sx, sy] = bonus && previous.wing ? previous.wing : [previous.x, previous.y]
-  for (const z of row ? [1, 4, 7, 10] : [6, 10]) {
-    const t = row ? (z + 8) / 25 : z / 17
-    const x = sx + (tx - sx) * t
-    const y = sy + (ty - sy) * t + Math.sin(Math.PI * t) * (row ? 1 : 0.5)
-    if (!batch.some((o) => Math.hypot(x - o.x, y - o.y, z + base - o.z) < o.r + 1.05))
-      add('coin', x, y, z, 1)
+  // A short coin trail draws the arc into some of the hoops. The first gap
+  // stays empty so the view from the tee is clear.
+  if (row && rng() < 0.5) {
+    const [tx, ty] = hoop.wing && rng() < 0.5 ? hoop.wing : [hoop.x, hoop.y]
+    for (const z of [4.5, 7.5, 10.5]) {
+      const t = (z + ROW - HOOP) / ROW
+      const x = previous.x + (tx - previous.x) * t
+      const y = previous.y + (ty - previous.y) * t + Math.sin(Math.PI * t)
+      if (!batch.some((o) => Math.hypot(x - o.x, y - o.y, z + base - o.z) < o.r + 1.05))
+        add('coin', x, y, z, 1)
+    }
   }
   batch.sort((a, b) => a.z - b.z)
   batch.forEach((o, i) => {
@@ -131,8 +122,8 @@ function spawn(objects, seed, row) {
 export function populate(run) {
   const objects = (run.objects ??= [])
   const back = run.z - 24
-  let row = Math.max(run.nextRow ?? 0, Math.floor(back / 25))
-  while (row * 25 <= run.z + 195) spawn(objects, run.seed, row++)
+  let row = Math.max(run.nextRow ?? 0, Math.floor(back / ROW))
+  while (row * ROW <= run.z + 195) spawn(objects, run.seed, row++)
   run.nextRow = row
   let expired = 0
   while (expired < objects.length && objects[expired].z < back) expired++

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { DISCS } from './arcade-discs.js'
 
 const { sin, cos, PI, exp } = Math
 const { clamp, smoothstep } = T.MathUtils
@@ -25,13 +26,13 @@ const LIGHT = 0,
   RAY = 8,
   BLAST = 9
 const confetti = [gold, coral, mint, blue, white, purple]
-const skins = {
-  stock: [0x28fcff, 0x3871ff, 0xff499d],
-  donut: [0xff7fcd, 0xff3176, 0xffde5f],
-  pizza: [0xffcc3a, 0xff4a16, 0xffef81],
-  shark: [0x5ff7ff, 0x105efb, 0x44caff],
-  ufo: [0x7dffaf, 0x14c7bb, 0xc674ff],
-}
+// Trails run from white into the disc's own colour and a darker edge.
+const skins = Object.fromEntries(
+  DISCS.map(({ id, color }) => {
+    const main = new T.Color(color)
+    return [id, [main.getHex(), 0xfffbe8, main.clone().offsetHSL(0.06, 0, -0.14).getHex()]]
+  }),
+)
 const colors = {
   launch: [white, gold, coral],
   coin: [gold, white],
@@ -47,7 +48,12 @@ const colors = {
   balloon: confetti,
   box: confetti,
   jackpot: [gold, white, 0xff9717],
-  portal: [purple, coral, blue],
+  gate: [purple, coral, blue],
+  core: [purple, white, coral],
+  rockets: [0xff572a, gold, white],
+  charge: [0xff4513, 0xff9a0b, gold],
+  spring: [mint, white, gold],
+  save: [blue, white],
   magnet: [blue, white, mint],
 }
 
@@ -348,7 +354,8 @@ export function createEffects(scene, settings) {
   function burst(run, e, id) {
     const t = now - e.time
     if (t < 0 || t > 0.92) return
-    const type = e.type === 'box' ? e.extra || 'box' : e.extra === 'slam' ? 'slam' : e.type
+    const type =
+      e.type === 'box' ? e.extra || 'box' : e.extra === 'slam' || e.extra === 'skip' ? 'slam' : e.type
     const palette = colors[type]
     if (!palette) return
     const x = e.x,
@@ -356,9 +363,9 @@ export function createEffects(scene, settings) {
       z = -e.z
     seed = run.seed ^ Math.imul(0xa27c + id, 0x9e3779b1)
     const coin = type === 'coin',
-      fire = type === 'bomb' || type === 'launch',
+      fire = type === 'bomb' || type === 'charge',
       ground = type === 'bounce' || type === 'slam' || type === 'trampoline'
-    const flare = type === 'boost' || type === 'dive'
+    const flare = type === 'boost' || type === 'dive' || type === 'launch'
     const boom = fire || type === 'slam'
     const life = coin ? 0.37 : boom ? 0.71 : 0.57
     const age = unit(t / life)
@@ -375,7 +382,7 @@ export function createEffects(scene, settings) {
     if (type === 'finish') return
     if (!coin) {
       draw(RING, x, ground ? 0.1 : y, z, r, r, t, color, alpha * 0.82, ground ? 1 : 0)
-      if (boom || type === 'portal') {
+      if (boom || type === 'gate') {
         draw(RING, x, y, z, r * 0.72, r * 0.72, t, white, alpha * 0.67)
       }
     }
@@ -402,7 +409,7 @@ export function createEffects(scene, settings) {
         )
       }
     }
-    const count = Math.round((coin ? 8 : flare ? 13 : boom ? 52 : type === 'hoop' ? 37 : 26) * density)
+    const count = Math.round((coin ? 5 : flare ? 8 : boom ? 30 : type === 'hoop' ? 14 : 16) * density)
     for (let i = 0; i < count; i++) {
       const a = (TAU * (i + random())) / count
       const c = cos(a),
@@ -440,7 +447,7 @@ export function createEffects(scene, settings) {
     if (settings.reduced || run.done) return
     const power = unit((run.vz - 25) * 0.022 + heat * 0.68)
     if (power < 0.04) return
-    const count = Math.round(58 * density)
+    const count = Math.round(40 * density)
     for (let i = 0; i < count; i++) {
       const a = i * 2.3999632
       const t = (now * (1.53 + power + 0.4 * sin(i)) + i * 0.3561) % 1
@@ -456,7 +463,7 @@ export function createEffects(scene, settings) {
         w,
         (0.075 + 0.19 * power) * t,
         a - PI / 2,
-        run.portal ? (i % 2 ? blue : coral) : i % 4 ? white : gold,
+        run.gate ? (i % 2 ? blue : coral) : i % 4 ? white : gold,
         power * sin(t * PI) * 0.86,
         2,
       )
@@ -467,7 +474,7 @@ export function createEffects(scene, settings) {
     const { run: r, skin } = frame
     const color = skins[skin] ?? skins.stock
     const fever = r.combo >= 3
-    const warp = r.portal > 0
+    const warp = !!r.gate
     const burn = r.rocket > 0 || r.boosting
     const flying = unit(r.vz / 12) * (1 - smoothstep(settle, 0, 0.24))
     if (!length || past[0].distanceToSquared(origin) > 0.018) {
@@ -490,7 +497,7 @@ export function createEffects(scene, settings) {
         if (i) dist += past[i - 1].distanceTo(past[i])
         const u = unit(dist / max)
         const wave = settings.reduced ? 0 : 0.23 * sin(dist * 1.37 - now * 10.8)
-        const radius = core ? 0.51 : 0.145
+        const radius = core ? 0.3 : 0.085
         const w = radius * (1 - u * 0.8) * (1 + heat * 0.25)
         const pivot = strand * (0.49 + 0.48 * u + wave * u) + wave * u * 0.51
         point.copy(past[i])
@@ -507,7 +514,7 @@ export function createEffects(scene, settings) {
           point,
           span,
           tint,
-          flying * (1 - u * u) * (core ? 0.78 : 0.95) * (settings.reduced ? 0.51 : 1),
+          flying * (1 - u * u) * (core ? 0.42 : 0.7) * (settings.reduced ? 0.51 : 1),
         )
         if (i % 9 === 2 && !core && !settings.reduced && density > 0.5) {
           const size = 0.066 + 0.074 * heat
@@ -592,7 +599,7 @@ export function createEffects(scene, settings) {
       if (frame.disc?.position) origin.copy(frame.disc.position)
       else origin.set(run.x, run.y, -run.z)
       stamps.focus(frame.camera, origin)
-      let intensity = run.boosting || run.diving || run.rocket > 0 || run.portal > 0 ? 1 : 0
+      let intensity = run.boosting || run.diving || run.rocket > 0 || run.gate ? 1 : 0
       if (now < 0.92) burst(run, launch, -1)
       for (let i = run.events.length - 1; i >= 0; i--) {
         const e = run.events[i]

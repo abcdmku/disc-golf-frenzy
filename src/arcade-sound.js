@@ -177,7 +177,7 @@ export function createArcadeSound(settings) {
     } else if (e.type === 'dive') {
       play('dive', 0.45, 1.18, pan)
     } else if (e.type === 'bounce') {
-      if (e.extra === 'slam') {
+      if (e.extra) {
         play('bomb', 0.39, 1.53, pan)
         play('trampoline', 0.56, 1.29, pan, 0.035)
       } else {
@@ -186,12 +186,27 @@ export function createArcadeSound(settings) {
       }
     } else if (e.type === 'finish') {
       play('finish', 0.65, 1, 0, 0.06)
+    } else if (e.type === 'rockets') {
+      play('rocket', 0.8, 0.82, pan)
+      play('launch', 0.34, 1.3, -pan, 0.04)
+    } else if (e.type === 'charge') play('bomb', 0.85, 0.9, pan)
+    else if (e.type === 'spring') {
+      play('trampoline', 0.8, 0.84, pan)
+      play('finish', 0.3, 1.5, 0, 0.1)
+    } else if (e.type === 'save') play('magnet', 0.5, 1.3, pan)
+    else if (e.type === 'gate') {
+      play('portal', 0.52, 0.72, pan)
+      play('charge', 0.4, 0.7, -pan, 0.1)
+    } else if (e.type === 'core') {
+      play('coin', 0.5, 0.72, pan)
+      play('magnet', 0.42, 1.5, -pan, 0.06)
+      play('finish', 0.3, 1.7, 0, 0.12)
     } else if (e.type === 'box') {
       play('box', 0.6, variation, pan)
       if (e.extra === 'jackpot') play('finish', 0.72, 1.22, -pan, 0.19)
       else if (Object.hasOwn(clips, e.extra)) play(e.extra, 0.56, 1.16, pan, 0.16)
     } else if (Object.hasOwn(clips, e.type)) {
-      play(e.type, e.type === 'portal' ? 0.45 : 0.68, variation, pan)
+      play(e.type, 0.68, variation, pan)
     }
   }
 
@@ -213,9 +228,9 @@ export function createArcadeSound(settings) {
     smooth(air.node.playbackRate, 0.67 + 1.34 * speed + 0.48 * dive)
     smooth(air.pan, -turn * 0.42, 0.09)
     smooth(air.cutoff, 620 + 3100 * speed + 1750 * dive)
-    if (run.boosting || run.rocket > 0 || run.portal > 0) {
+    if (run.boosting || run.rocket > 0 || run.gate) {
       engine ??= play('engine', 0, 1, 0, 0, true)
-      const portal = run.portal > 0
+      const portal = !!run.gate
       const rocket = run.rocket > 0
       smooth(engine.gain, level * (rocket ? 0.34 : portal ? 0.18 : 0.26), 0.016)
       smooth(
@@ -267,7 +282,10 @@ export function createArcadeSound(settings) {
         ratchet = tooth
       }
     } else ratchet = -1
-    if (firing) play('launch', 0.6 + 0.25 * run.power, 1.12 - 0.18 * run.power)
+    if (firing) {
+      play('dive', 0.5 + 0.2 * run.power, 1.35 - 0.2 * run.power)
+      play('bounce', 0.24, 1.9)
+    }
     if (phase === 'flight' && !run.done) flightLoops(skin)
     else if (air || engine) {
       stop(air)

@@ -2,23 +2,25 @@
 
 [Play Frenzy Arcade](https://abcdmku.github.io/disc-golf-frenzy/frenzy.html) · [Play Disc Golf Frenzy](https://abcdmku.github.io/disc-golf-frenzy/play.html)
 
-A single-player 3D disc golf adventure for desktop and mobile browsers. Pick **Play** for the opening story and clubhouse. Your first $100 buys a Basic egg for $50. Skip and Pip are free starter discs, so you can always play a round.
+A single-player 3D disc golf adventure for desktop and mobile browsers. Pick **Play** for the clubhouse. Your first $100 buys a Basic egg for $50. Skip and Pip are free starter discs, so you can always play a round.
 
 ## Frenzy Arcade
 
-![The Frenzy stunt cannon on Splash Coast](docs/frenzy.webp)
+![A disc ready to throw on Splash Coast](docs/frenzy.webp)
 
-Launch as far as you can in one shot. Chain hoops for points, collect bolts and use bombs, trampolines, rockets, balloons, magnets, portals and mystery boxes to keep moving. You can start from the home screen or clubhouse without interrupting a golf round.
+Throw as far as you can in one shot. Chain hoops, collect coins and Warp Cores, and bounce off bombs, trampolines, rockets, balloons, magnets and mystery boxes to keep moving. You can start from the home screen or clubhouse without interrupting a golf round.
 
-- **Aim and fire.** Drag the view or use the sliders. Hold Launch or Space, then release in the green zone. A quick tap also fires.
+- **Throw.** Grab the disc, pull back for power and flick forward. A straight, fast flick adds speed. You can also hold **Throw** or Space and release in the green zone. Arrow keys set loft and aim.
 - **Fly.** Steer with A/D, the arrows, a drag or the onscreen buttons. Hold Boost or Space to climb. Hit Slam or S to dive for a rebound. Hoops refill fuel and recharge Slam.
-- **Jump.** Buy Warp Drive for 55 bolts. Flying, hoops and pickups charge it automatically. Hold Boost in the tunnel for a 50% slingshot bonus. A wormhole sends you 1.5 times the base range, a supernova twice as far. Both stack with the slingshot. Each jump lands you in a different part of the carnival.
-- **Upgrade.** The eight drive levels raise launch speed, top speed and jump range. Base jumps grow from 1,378 ft to 4,921,260 ft. Spend bolts on the Railgun, Super Spring, Afterburner and Tractor Beam or swap your disc for a donut, pizza, UFO or rocket-powered shark.
-- **Try again.** Retry repeats the same course. New run shuffles the layout. Distance, score, hoops and longest chain each have a personal best. Finished runs save bolts and records in this browser. Leaving mid-flight forfeits the run.
+- **Collect discs.** Twelve discs run from Common to Secret. Each has its own speed, glide, bounce and steering, and rarer ones multiply every coin you earn.
+- **Upgrade.** Coins buy ten levels each of Power Rim, Rubber Bumper, Jet Nozzles and Tractor Coils. They bolt onto whichever disc you throw.
+- **Attach power-ups.** Warp Cores unlock eight parts, including rockets, wings, a boom charge and Warp Drive. Clip on up to three. Active ones get a button in flight (E, Q or R). Cores float off the main line, and every sixth hoop in a chain earns one.
+- **Open a wormhole.** Warp Drive spends cores in flight to jump from 1,378 ft up to 4,921,260 ft. Each extra wormhole in the same run costs twice as many. Hold Boost in the tunnel for 50% more.
+- **Throw again.** Same track repeats the course. Finished runs save in this browser. Leaving mid-flight forfeits the run. **Start over** in the garage clears Frenzy progress and keeps your golf save.
 
-![A level eight slingshot with Air Shark](docs/frenzy-warp.webp)
+![Opening a wormhole with Warp Cores](docs/frenzy-warp.webp)
 
-On a standard gamepad, use the left stick to aim and steer, A to launch and boost, B to slam and Start to pause. Escape pauses on the keyboard.
+On a standard gamepad, use the left stick to aim and steer, A to throw and boost, B to slam, Y, X and RB for power-ups and Start to pause. Escape pauses on the keyboard.
 
 ## Playing a round
 
@@ -104,12 +106,12 @@ Three daily courses reset at 00:00 UTC. Five weekly courses reset Monday at 00:0
 
 ## Development notes
 
-- [Frenzy Arcade physics and progression](docs/arcade-balance.md), [launcher](public/arcade/cannon/CREDITS.txt), [track](docs/arcade-track.md), [islands](docs/arcade-land.md), [sky](docs/arcade-sky.md), [gadgets](docs/arcade-gadgets.md), [hoops and bolts](docs/arcade-loot.md), [riders](docs/arcade-skins.md), [effects](docs/arcade-effects.md) and [sound](docs/arcade-sound.md)
+- [Frenzy Arcade physics and progression](docs/arcade-balance.md), [track](docs/arcade-track.md), [islands](docs/arcade-land.md), [sky](docs/arcade-sky.md), [gadgets](docs/arcade-gadgets.md), [hoops and bolts](docs/arcade-loot.md), [discs](docs/arcade-skins.md), [upgrades and power-ups](docs/arcade-parts.md), [effects](docs/arcade-effects.md) and [sound](docs/arcade-sound.md)
 - [Implementation checklist, known limits and data formats](docs/implementation.md)
 - [Balance and clearability simulations](docs/balance.md)
 - [Example save](docs/example-save.json)
 - [Tournament validation and settlement library](docs/tournaments.md)
 - [Development checkout simulator](docs/sandbox.md)
 - [Throwing hand](docs/grip.md), [landmarks](docs/landmarks.md), [sky paintings](docs/skies.md), [ground textures](public/turf/CREDITS.txt) and [release and impact sounds](docs/feedback.md)
-- [3D models and textures](docs/scenery-assets.md), [music and field recordings](docs/audio.md), [menu art](docs/art.md) and [story illustrations](docs/story-art.md)
+- [3D models and textures](docs/scenery-assets.md), [music and field recordings](docs/audio.md) and [menu art](docs/art.md)
 - [Third-party notices](public/licenses/) for Three.js (MIT), Lucide (ISC and MIT), and Lilita One, Bangers and Nunito (SIL Open Font License). The downloadable nature models and field recordings are CC0. Artwork, disc designs, soundtrack and designed game cues were created for this project.

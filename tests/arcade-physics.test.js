@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { DISCS } from '../src/arcade-discs.js'
 import { STEP, createRun, stepRun, trajectory } from '../src/arcade-physics.js'
 
 // Isolate individual hits without having to find a seed with that exact
@@ -55,7 +56,7 @@ test('one fork advances the streak once, a miss breaks it and the best streak su
     ],
   )
   assert.equal(r.events[0].objectId, 2)
-  assert.equal(r.fuel, 74)
+  assert.equal(r.fuel, 83)
   assert.equal(r.hoops, 3)
   assert.equal(r.maxCombo, 2)
   assert.equal(r.score, Math.floor(r.z) + 700)
@@ -90,7 +91,7 @@ test('time spent burning fuel, steering and diving has distinct effects', () => 
   assert.equal(slam.events.filter((e) => e.type === 'dive').length, 2)
 })
 
-test('gadget hits are one-shot, including an accelerating warp through a ring', () => {
+test('gadget hits are one-shot and each gives its own kick', () => {
   const hit = (type) => {
     const run = track({}, [{ type }])
     run.fuel = 20
@@ -108,14 +109,8 @@ test('gadget hits are one-shot, including an accelerating warp through a ring', 
   assert(hit('rocket').rocket > 0)
   assert(hit('magnet').magnet > 4)
   assert(hit('balloon').fuel > 20)
-  const warp = track({}, [{ type: 'portal' }, { type: 'hoop', z: 6, r: 2 }, { type: 'coin', z: 9 }])
-  advance(warp, 0.25)
-  assert(warp.portal > 0 && warp.z > 10)
-  assert.deepEqual(
-    warp.events.map((e) => e.type),
-    ['portal', 'hoop', 'coin'],
-  )
-  assert.equal(warp.coins, 1)
+  const core = hit('core')
+  assert.deepEqual([core.cores, core.coresFound, core.coresSpent], [1, 1, 0])
 })
 
 test('mystery boxes vary by seed, have stable contents and award the actual item', () => {
@@ -135,24 +130,25 @@ test('mystery boxes vary by seed, have stable contents and award the actual item
       assert.equal(r.coins, 12)
       assert.equal(r.fuel, 100)
     } else if (event.extra === 'bomb') assert(r.vy >= 17)
+    else if (event.extra === 'core') assert.equal(r.coresFound, 1)
     else assert(r[event.extra] > 0)
   }
-  assert.deepEqual(seen, new Set(['rocket', 'bomb', 'magnet', 'jackpot', 'portal']))
+  assert.deepEqual(seen, new Set(['rocket', 'bomb', 'magnet', 'jackpot', 'core']))
 })
 
 test('all four upgrades change play and the launch has a snapshot of the garage', () => {
-  const levels = { launch: 5, bounce: 5, boost: 5, magnet: 5 }
+  const levels = { launch: 10, bounce: 10, boost: 10, magnet: 10 }
   const stock = track({}, [{ type: 'coin', x: 4 }])
   const pro = track({ levels }, [{ type: 'coin', x: 4 }])
   levels.launch = 0
-  assert.equal(pro.levels.launch, 5)
+  assert.equal(pro.levels.launch, 10)
   assert(pro.vz > stock.vz)
   for (const r of [stock, pro]) advance(r, 0.5, { boost: true })
   assert(pro.fuel > stock.fuel)
   assert.equal(pro.coins, 1)
   assert.equal(stock.coins, 0)
   for (const r of [stock, pro]) {
-    Object.assign(r, { y: 0.7, vy: -10, vz: 22 })
+    Object.assign(r, { y: 0.7, vy: -10, vz: 22, hot: false })
     stepRun(r)
   }
   assert(pro.vz > stock.vz && pro.vy > stock.vy)
@@ -169,7 +165,7 @@ test('a saved burst can recover a skid but weak fuel cannot repeatedly restart t
 
 test('seeds and fixed-step control tapes reproduce the whole run, then freeze on finish', () => {
   const play = () =>
-    advance(createRun({ seed: 53698 }), 120, (r) => ({
+    advance(createRun({ seed: 144 }), 120, (r) => ({
       steer: Math.sin(r.tick * 0.02),
       boost: r.y < 5 && !r.diving,
       dive: r.y > 17,
@@ -186,7 +182,7 @@ test('seeds and fixed-step control tapes reproduce the whole run, then freeze on
 })
 
 test('unattended launches, held thrust and repeated dive all settle at maximum upgrades', () => {
-  const levels = { launch: 5, bounce: 5, boost: 5, magnet: 5 }
+  const levels = { launch: 10, bounce: 10, boost: 10, magnet: 10 }
   for (let seed = 0; seed < 12; seed++) {
     for (const input of [{}, { boost: true }, (run) => ({ dive: run.diveReady })]) {
       const r = advance(createRun({ seed, levels }), 120, input)
@@ -196,4 +192,121 @@ test('unattended launches, held thrust and repeated dive all settle at maximum u
       assert(r.events.filter((e) => e.type === 'finish').length === 1)
     }
   }
+})
+
+test('every sixth hoop in a row earns a core and a broken chain starts again', () => {
+  const ring = (n, x = 0) => ({ type: 'hoop', row: n, x, z: 0.3 + n * 0.6, y: 3.6, r: 4 })
+  const r = track({}, [...Array.from({ length: 6 }, (_, n) => ring(n)), ring(6, 12), ring(7)])
+  advance(r, 0.4)
+  assert.equal(r.hoops, 7)
+  assert.equal(r.maxCombo, 6)
+  assert.equal(r.combo, 1)
+  assert.equal(r.coresFound, 1)
+  assert.equal(r.events.find((e) => e.type === 'core').extra, 'chain')
+})
+
+test('a hands-off throw flies at least as far after each Power Rim upgrade', () => {
+  const typical = (launch) => {
+    const runs = Array.from(
+      { length: 60 },
+      (_, seed) => advance(createRun({ seed, levels: { launch } }), 120).z,
+    )
+    return runs.sort((a, b) => a - b)[30]
+  }
+  const stock = typical(0)
+  for (const launch of [1, 2, 4, 6, 8, 10]) assert(typical(launch) >= stock * 0.98, 'level ' + launch)
+  assert(typical(10) > stock * 1.15)
+})
+
+test('every disc is thrown with its own ratings and costlier ones never fly worse', () => {
+  const launch = (ride) => createRun({ ride })
+  assert(launch('meteor').vz > launch('stock').vz)
+  assert.equal(createRun({ ride: 'nope' }).ride, 'stock')
+  const typical = (ride) => {
+    const runs = Array.from({ length: 60 }, (_, seed) => advance(createRun({ seed, ride }), 120).z)
+    return runs.sort((a, b) => a - b)[30]
+  }
+  const stock = typical('stock')
+  for (const { id } of DISCS) assert(typical(id) >= stock * 0.99, id)
+  assert(typical('void') > stock * 1.2)
+})
+
+test('a clean flick beats a plain release by a little', () => {
+  const plain = createRun({ flick: 0 })
+  const clean = createRun({ flick: 1 })
+  assert(clean.vz > plain.vz && clean.vz < plain.vz * 1.08)
+})
+
+test('active power-ups fire once per press and run out', () => {
+  const r = track({ powers: { rockets: 2, charge: 1 } })
+  stepRun(r, { use: 'rockets' })
+  advance(r, 0.5, { use: 'rockets' })
+  assert.equal(r.uses.rockets, 1)
+  assert(r.rocket > 0)
+  stepRun(r)
+  stepRun(r, { use: 'charge' })
+  assert.equal(r.uses.charge, 0)
+  assert(r.vy > 17)
+  r.rocket = 0
+  stepRun(r)
+  const { vy } = r
+  stepRun(r, { use: 'charge' })
+  assert(r.vy < vy)
+  assert.deepEqual(
+    r.events.filter((e) => ['rockets', 'charge'].includes(e.type)).map((e) => e.type),
+    ['rockets', 'charge'],
+  )
+  // Parts that aren't attached do nothing.
+  const bare = track()
+  stepRun(bare, { use: 'rockets' })
+  assert.equal(bare.rocket, 0)
+})
+
+test('Second Wind relaunches a stopped disc, then lets the run end', () => {
+  const r = track({ powers: { spring: 1 } })
+  Object.assign(r, { y: 0.65, vy: 0, grounded: true, vz: 2.5 })
+  stepRun(r)
+  assert(!r.grounded && r.vy > 10 && r.vz > 15)
+  advance(r, 30)
+  assert(r.done)
+  assert.equal(r.events.filter((e) => e.type === 'spring').length, 1)
+})
+
+test('the Gyro Ring saves a chain and Wingmen widen a hoop', () => {
+  const hoops = [
+    { type: 'hoop', row: 0, r: 2 },
+    { type: 'hoop', row: 1, z: 1, r: 2 },
+    { type: 'hoop', row: 2, z: 2, x: 9, r: 2 },
+    { type: 'hoop', row: 3, z: 3, r: 2 },
+  ]
+  const fly = (powers) => advance(track({ powers }, structuredClone(hoops)), 0.15)
+  assert.equal(fly({}).combo, 1)
+  const saved = fly({ gyro: 1 })
+  assert.deepEqual([saved.combo, saved.uses.gyro], [3, 0])
+  const edge = [{ type: 'hoop', x: 2.9, r: 2 }]
+  assert.equal(advance(track({}, structuredClone(edge)), 0.1).hoops, 0)
+  assert.equal(advance(track({ powers: { wingmen: 3 } }, structuredClone(edge)), 0.1).hoops, 1)
+})
+
+test('Glider Wings slow a fall but not a slam', () => {
+  const fall = (powers, input) => {
+    const r = track({ powers })
+    r.vy = -1
+    r.y = 20
+    return advance(r, 0.4, input).vy
+  }
+  assert(fall({ wings: 3 }) > fall({}) + 1)
+  assert(Math.abs(fall({ wings: 3 }, { dive: true }) - fall({}, { dive: true })) < 0.01)
+})
+
+test('only the first touch of the deck is a skip shot', () => {
+  const r = track()
+  Object.assign(r, { y: 0.7, vy: -8, vz: 40 })
+  stepRun(r)
+  assert.equal(r.events.at(-1).extra, 'skip')
+  assert(r.vy > 15 && r.vz > 38)
+  Object.assign(r, { y: 0.7, vy: -8 })
+  stepRun(r)
+  assert.equal(r.events.at(-1).extra, undefined)
+  assert(r.vy < 6)
 })

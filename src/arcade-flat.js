@@ -168,7 +168,7 @@ export function gadget(c, type) {
     for (const y of [0, -37]) {
       c.save()
       c.translate(0, y)
-      path(c, 'M-45 -27 L0 -63 L45 -27 V-2 L0 -33 L-45 -2Z', mint)
+      path(c, 'M-45 -27 L0 -63 L45 -27 V-2 L0 -33 L-45 -2Z', yellow)
       c.restore()
     }
   } else if (type === 'rocket') {
@@ -208,16 +208,27 @@ export function gadget(c, type) {
     gleam(c, 48, -64, 31)
   } else if (type === 'balloon') {
     path(c, 'M0 36 C-69 82 53 75 -12 116', null, ink, 6)
-    path(c, 'M0 24 L14 56 H-14Z', pink)
+    path(c, 'M0 24 L14 56 H-14Z', '#ffb300')
     const g = c.createRadialGradient(-28, -58, 8, -6, -33, 87)
-    g.addColorStop(0, '#ffc5e1')
-    g.addColorStop(0.52, '#ff3d7f')
-    g.addColorStop(1, '#b50a5a')
+    g.addColorStop(0, '#fff6b8')
+    g.addColorStop(0.52, '#ffd22e')
+    g.addColorStop(1, '#f08a00')
     path(c, 'M0 42 C-98 1 -94 -112 0 -112 S98 1 0 42 Z', g)
     ellipse(c, -29, -76, 11, 18, white, null)
     for (const x of [-23, 23]) ellipse(c, x, -32, 6, 11, ink, null)
     path(c, 'M-11 -16 Q0 0 11 -16', null, ink, 5)
-  } else if (type === 'portal') {
+  } else if (type === 'core') {
+    ellipse(c, 0, 0, 104, 38, null, ink, 20)
+    ellipse(c, 0, 0, 104, 38, null, '#ffc247', 10)
+    path(
+      c,
+      'M0 -112 L46 -34 L34 42 L0 112 L-34 42 L-46 -34Z',
+      gradient(c, -112, 112, '#f2b0ff', '#a63dff', '#5b14d6'),
+    )
+    path(c, 'M0 -104 L-36 -32 L0 -12Z', '#ffe2ff', null)
+    path(c, 'M-103 6 A104 38 0 0 0 103 6', null, '#ffe08a', 9)
+    gleam(c, 44, -70, 26)
+  } else if (type === 'gate') {
     dot(c, 0, 0, 103, '#24146d', ink, 10)
     dot(c, 0, 0, 95, null, '#ff67ed', 11)
     dot(c, 0, 0, 86, null, mint, 4)
@@ -305,39 +316,22 @@ function island(c, i) {
     }
   }
 }
-function cannon(c, px, py, r, aim, charge) {
+// A gloved hand on the right rim. The arm runs off the bottom corner.
+function glove(c, px, py, r) {
   c.save()
-  c.translate(px, py)
+  c.translate(px + r * 0.86, py + r * 0.16)
   c.scale(r / 100, r / 100)
-  c.rotate(((24 + aim * 0.7) * tau) / 360)
+  path(c, 'M28 24 L92 -6 L330 262 L232 330Z', gradient(c, 0, 300, '#1f63c4', '#132745'), ink, 9)
+  path(c, 'M30 30 L92 -2 L126 36 L62 78Z', '#16284b', ink, 8)
+  path(c, 'M42 52 L106 17', null, yellow, 8)
   path(
     c,
-    'M-83 86 L-114 349 H114 L83 86Z',
-    gradient(c, 100, 329, '#7636ec', '#3044a4', '#141344'),
+    'M-38 -10 Q-46 -44 -8 -50 Q48 -58 88 -18 Q98 8 60 36 Q26 52 4 28 Q-30 20 -38 -10Z',
+    white,
     ink,
-    9,
+    8,
   )
-  path(c, 'M-68 104 L-87 336 M66 104 L80 336', null, '#86f8ff', 9)
-  for (const y of [266, 287]) {
-    ellipse(c, 0, y, 129, 42, pink)
-  }
-  for (let i = 0; i < 3; i++) {
-    c.translate(0, -31)
-    path(
-      c,
-      'M-33 239 L0 219 L33 239 V258 L0 245 L-33 258Z',
-      charge > 0.25 * (i + 1) ? yellow : mint,
-      ink,
-      4,
-    )
-  }
-  c.translate(0, 93)
-  for (const y of [104, 83]) {
-    ellipse(c, 0, y, 117, 41, gradient(c, y - 41, y + 41, white, yellow, '#ff9700'), ink, 9)
-    for (let i = -2; i <= 2; i++) dot(c, i * 39, y + 29 - i * i * 2, 4, white, null)
-  }
-  ellipse(c, 0, 80, 94, 26, ink, null)
-  ellipse(c, 0, 79, 86, 21, charge > 0.5 ? '#fffed8' : mint, null)
+  path(c, 'M-34 -14 Q-2 -10 20 -24 M-22 8 Q6 10 30 -4', null, '#9fb4d0', 6)
   c.restore()
 }
 
@@ -381,7 +375,17 @@ export function createFlat(canvas, settings) {
       tile((t) => island(t, i)),
     )
   }
-  for (const key of ['bomb', 'trampoline', 'coin', 'portal', 'box', 'balloon', 'rocket', 'magnet']) {
+  for (const key of [
+    'bomb',
+    'trampoline',
+    'coin',
+    'core',
+    'gate',
+    'box',
+    'balloon',
+    'rocket',
+    'magnet',
+  ]) {
     art.set(
       key,
       tile((t) => gadget(t, key)),
@@ -389,9 +393,11 @@ export function createFlat(canvas, settings) {
   }
   // These alpha cuts are rendered from the same meshes as the 3D riders.
   const styles = {}
-  for (const key of ['pizza', 'ufo', 'shark', 'donut']) {
+  const picture = (key) => {
+    if (key === 'stock' || styles[key]) return styles[key]
     styles[key] = new Image()
     styles[key].src = './arcade/skins/' + key + '.webp'
+    return styles[key]
   }
 
   let w, h, x0, vanishX, eye, depth, focal, horizon, near, time, z, screenX, screenY
@@ -552,22 +558,14 @@ export function createFlat(canvas, settings) {
       c.translate(x, y)
       if (o.type === 'coin' && !settings.reduced)
         c.scale(0.25 + 0.75 * Math.abs(Math.cos(time * 4 + o.id * 0.35)), 1)
-      if (o.type === 'portal') c.rotate(time * 2)
+      if (o.type === 'gate') c.rotate(time * 3)
       drawAt(o.type, 0, 0, r)
     }
     c.restore()
   }
   function guide(frame) {
     const { run, angle, aim, power } = frame
-    const key = [
-      run.seed,
-      angle,
-      aim,
-      Math.round(power * 50),
-      run.levels.launch,
-      run.levels.drive,
-      run.disc.id,
-    ].join('/')
+    const key = [run.seed, angle, aim, Math.round(power * 50), run.levels.launch, run.ride].join('/')
     if (key !== tipKey) {
       tipKey = key
       tip = trajectory(run, { angle, aim, power })
@@ -691,7 +689,7 @@ export function createFlat(canvas, settings) {
     if (!still && settings.particles !== 0) {
       const first = p < 0.5
       const cameo = first ? 'donut' : 'shark'
-      const visitor = styles[skin === cameo ? 'pizza' : cameo]
+      const visitor = picture(skin === cameo ? 'pizza' : cameo)
       if (visitor.naturalWidth) {
         const u = (p * 2) % 1
         const r = distance(u)
@@ -763,30 +761,18 @@ export function createFlat(canvas, settings) {
     }
   }
   function rider(frame, ready) {
-    const { run, skin, phase, aim, power } = frame
+    const { run, skin, aim } = frame
     const jump = run.warp && !settings.reduced ? Math.sin(Math.PI * run.warp.progress) : 0
     const size = near * (ready ? 1.5 : 1.08 + jump * 0.32)
     const shine = run.boosting || run.rocket > 0
-    const tint = run.portal ? '#cf4cff' : run.diving ? '#ff3f98' : shine ? '#ff8700' : mint
-    const x = screenX,
+    const tint = run.gate ? '#cf4cff' : run.diving ? '#ff3f98' : shine ? '#ff8700' : mint
+    let x = screenX,
       y = screenY + jump * h * (w > h ? 0.085 : 0.042)
     if (ready) {
-      const px = x - Math.sin(((24 + aim * 0.7) * tau) / 360) * size * 2.7
-      const py = y + Math.cos(((24 + aim * 0.7) * tau) / 360) * size * 2.7
-      // Wheelbase supports the launcher on taller screens.
-      c.save()
-      c.translate(px, py)
-      c.scale(size / 100, size / 100)
-      ellipse(c, 0, 110, 230, 62, '#1f19636e', null)
-      path(c, 'M-169 89 L-102 -4 H99 L169 89Z', gradient(c, 20, 86, '#9149e6', '#3a2994'))
-      for (const a of [-116, 116]) {
-        dot(c, a, 56, 61, ink)
-        dot(c, a, 56, 45, pink, '#ffd151', 6)
-        dot(c, a, 56, 28, ink)
-        dot(c, a, 56, 15, white)
-      }
-      c.restore()
-      cannon(c, x, y, size, aim, phase === 'charging' ? power : 0)
+      // Pulling back slides the disc down and across the chest.
+      const pull = frame.draw * (1 - frame.snap)
+      x -= size * 0.5 * pull
+      y += size * 0.55 * pull
     } else if (!run.done) {
       c.save()
       c.translate(x, y)
@@ -810,25 +796,24 @@ export function createFlat(canvas, settings) {
     c.save()
     c.translate(x, y)
     c.rotate(ready ? aim * 0.014 : run.vx * 0.022)
-    if (!styles[skin]?.naturalWidth) {
+    if (!picture(skin)?.naturalWidth) {
       c.scale(1, ready ? 0.63 : 0.42)
       dot(c, 0, 6, size, ink, white, 3)
       if (!ready) c.rotate(time * 6)
       c.drawImage(art.get('stock'), -size, -size, size * 2, size * 2)
     } else {
-      if (skin === 'pizza' || skin === 'donut') c.rotate(time * (ready ? 0.18 : 3))
-      if (skin === 'shark' && run.vx < -3) c.scale(-1, 1)
       c.shadowColor = '#1711429e'
       c.shadowBlur = 3
       c.shadowOffsetY = 3
       c.drawImage(styles[skin], -size * 1.15, -size * 0.96, size * 2.3, size * 1.92)
     }
     c.restore()
+    if (ready) glove(c, x, y, size)
   }
   function burst(run) {
     if (settings.reduced || settings.particles === 0) return
-    if (run.rocket || run.boosting || run.portal) {
-      const tint = run.portal ? '#fe7affaa' : '#ffffff9e'
+    if (run.rocket || run.boosting || run.gate) {
+      const tint = run.gate ? '#fe7affaa' : '#ffffff9e'
       c.fillStyle = tint
       for (let j = 0; j < 22 * (settings.particles ?? 1); j++) {
         const a = (tau * j) / 22
@@ -853,9 +838,9 @@ export function createFlat(canvas, settings) {
       const n = Math.ceil((hit === 'coin' ? 5 : 16) * (settings.particles ?? 1))
       c.save()
       c.globalAlpha = (1 - age) * 0.94
-      if (hit === 'bomb' || hit === 'portal') {
+      if (hit === 'bomb' || hit === 'gate') {
         // The pulse expands out of the way before the next gate arrives.
-        const warp = hit === 'portal'
+        const warp = hit === 'gate'
         const rad = near * (1 + 8 * Math.sqrt(age))
         dot(c, screenX, screenY, rad, null, warp ? '#ad46ff' : '#ff6741', near * 0.48)
         dot(c, screenX, screenY, rad * 0.9, null, warp ? mint : yellow, near * 0.21)
@@ -920,7 +905,9 @@ export function createFlat(canvas, settings) {
       sky(zone(z + district))
       track()
       ellipse(c, screenX, Y(0, near), near * 1.1, near * 0.27, '#20275666', null)
+      const { gate } = run
       for (let i = objects.length - 1; i >= 0; i--) pickup(objects[i])
+      if (gate) pickup({ ...gate, type: 'gate', id: 0, r: 4.8 * unit((run.z - gate.from) / 12) })
     }
     if (ready) guide(frame)
     else if (run.warp) tunnel(run.warp, frame.skin)

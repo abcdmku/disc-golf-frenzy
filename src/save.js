@@ -35,7 +35,6 @@ export function fresh() {
       scale: 1,
     },
     round: null,
-    seenIntro: false,
     tutorial: 0,
     completed: {},
     records: {},

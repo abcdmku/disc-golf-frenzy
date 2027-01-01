@@ -1,78 +1,74 @@
-# Frenzy launch and upgrade checks
+# Frenzy throw, shop and wormhole balance
 
-Run `node tools/arcade-balance.mjs` from the repository root. The simulation uses the production launcher, track generator, 120 Hz physics, scoring, shop and save code. All storage stays in memory.
+Run `node tools/arcade-balance.mjs` from the repository root. It plays the production throw, track, 120 Hz physics, shop and save code on eight threads and finishes in a few seconds. Add `--check` to fail when pacing drifts. It always fails if any upgrade level shortens the typical flight or if a wormhole opens without being paid for.
 
-The first million feet took **19 launches with keyboard steering** and **11 with analog steering** at the median when buying upgrades evenly. Spending every bolt on Warp Drive first cut those medians to 6 and 4 launches, respectively. Buying evenly earned all four styles sooner.
+Three automated pilots stand in for players. **Hands off** never touches the controls. **Keyboard** picks left, right or neutral twice a second. **Analog** steers smoothly eight times a second, better than most people can. Real players should start between the first two and drift toward the third.
 
-These are automated playthroughs. Both steering routines read the disc's motion and look up to 55 m ahead for hoops and gadgets. They boost toward higher targets, dive toward lower ones and boost in the slingshot window. Keyboard steering selects left, right or neutral twice per second. Analog steering adjusts strength eight times per second. Human players may miss windows or choose different paths.
+## Pacing
 
-## From a fresh save to a million feet
+Each career starts from an empty save and buys the cheapest thing it can: coins on upgrades and discs, cores on power-ups and slots. It throws the best disc it owns and opens a wormhole about every other run. The numbers are the median throw over 15 careers.
 
-Each row covers 15 fresh profiles with the same seed sequence per profile across strategies. Each flight uses Skip and a centered cannon at 21° and full power. The tier strategy buys one level of each upgrade in shop order before moving to the next level. The drive strategy buys the entire Warp Drive first. Both then buy the four paid styles from least to most expensive.
+| Milestone                  | Keyboard | Analog |
+| -------------------------- | -------: | -----: |
+| First purchase             |        1 |      1 |
+| Warp Drive                 |        6 |      2 |
+| 10,000 ft                  |       30 |     10 |
+| 100,000 ft                 |       92 |     38 |
+| 1,000,000 ft               |      180 |     66 |
+| 10,000,000 ft              |      205 |     73 |
+| Every upgrade              |      208 |     76 |
+| Every power-up             |      204 |     72 |
+| Every disc                 |      281 |    121 |
+| Flight time for everything |    3.2 h |  1.9 h |
 
-| Controls | Purchases | Median launch to 1M ft | First 1M ft, range | First 10M ft, range | All upgrades | All styles too |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Hands off | By tier | 61 | 56–66 | 63–79 | 69–78 | 74–86 |
-| Keyboard | By tier | 19 | 13–19 | 20–23 | 22–24 | 24–26 |
-| Analog | By tier | 11 | 8–13 | 13–15 | 14–15 | 16–17 |
-| Hands off | Drive first | 23 | 21–26 | 36–54 | 86–97 | 93–104 |
-| Keyboard | Drive first | 6 | 5–7 | 11–14 | 28–31 | 30–33 |
-| Analog | Drive first | 4 | 4–5 | 7–8 | 18–19 | 19–21 |
+The first release took the same keyboard pilot 19 throws to reach a million feet and 24 to own everything.
 
-Purchases use bolts earned on completed flights. Every profile spent 11,255 bolts. The test reloads each save between launches, checks the distance record and reconciles the bolt balance. It also checks that the golf wallet and round slot stay intact.
+## Currencies
 
-## Warp Drive distance
+**Coins** come from the run itself: pickups, hoops, chains and track flown. A distance bonus of `(1 + feet / 1,000) ^ 0.6` multiplies them, then the disc's own multiplier, then Lucky Star. A first run pays a few hundred and a ten-million-foot run with a late disc pays hundreds of thousands. Coins buy discs and upgrades.
 
-Each configuration below flies the same 100 tracks. Distances include every jump in `run.distance`. The game uses local position `run.z` to place pickups and calculate the course portion of bolt earnings. A million feet equals 304,800 m. The benchmark checks milestones before rounding feet for display. Medians use the 50th of 100 sorted distances.
+**Warp Cores** are rare. One floats off the main line every fourth row, every sixth hoop in a chain earns one and a mystery box sometimes holds one. Cores buy power-ups, slots and wormholes. Leaving mid-flight returns the cores you spent and forfeits what you found.
 
-| Drive level | Other upgrades | Keyboard median ft | Analog median ft |
-| ---: | --- | ---: | ---: |
-| 0 | None | 2,825 | 3,817 |
-| 1 | None | 18,079 | 21,320 |
-| 2 | None | 52,163 | 62,668 |
-| 3 | None | 166,059 | 188,621 |
-| 4 | None | 561,938 | 633,044 |
-| 5 | None | 1,664,679 | 1,997,342 |
-| 6 | None | 5,712,213 | 6,426,783 |
-| 7 | None | 18,310,641 | 21,743,533 |
-| 8 | None | 59,058,925 | 70,132,354 |
-| 8 | All level 5 | 92,279,869 | 107,045,284 |
+## Discs
 
-With the drive alone, both steering routines cleared a million feet on every level 5 track and on none of the level 4 tracks. With all upgrades, skipping boosts during jumps dropped the analog median from 107,045,284 to 68,905,036 ft. Holding boost throughout the flight also caught every slingshot, but that hands-off routine averaged just 12.8 hoops per launch.
+[The roster](../src/arcade-discs.js) follows the same rarity ladder as the golf discs. Ratings are out of 10 and 5 is neutral.
 
-## Launches and hoop streaks
+| Disc        | Rarity    | Coins |      Price | Speed | Glide | Bounce | Steering |
+| ----------- | --------- | ----: | ---------: | ----: | ----: | -----: | -------: |
+| Your disc   | Common    |    ×1 |       Free |     5 |     5 |      5 |        5 |
+| Glaze Craze | Common    |  ×1.1 |        600 |     5 |     5 |      8 |        5 |
+| Drop Beat   | Uncommon  |  ×1.2 |      2,000 |     5 |     8 |      5 |        6 |
+| Hot Pie     | Uncommon  | ×1.35 |      6,000 |     6 |     6 |      6 |        8 |
+| Burnout     | Rare      |  ×1.5 |     18,000 |     7 |     4 |     10 |        6 |
+| Buzz Kill   | Rare      | ×1.75 |     45,000 |     9 |     5 |      6 |        6 |
+| UFO         | Epic      |    ×2 |    110,000 |     7 |     9 |      5 |        8 |
+| Jackpot     | Epic      |    ×3 |    300,000 |     7 |     7 |      8 |        7 |
+| Air Shark   | Legendary |  ×2.5 |    500,000 |     8 |     7 |      7 |       10 |
+| Meteor      | Legendary | ×3.25 |  1,250,000 |    10 |     5 |     10 |        7 |
+| Halo        | Mythic    |    ×4 |  4,000,000 |     9 |    10 |      7 |        8 |
+| Singularity | Secret    |    ×6 | 25,000,000 |    10 |    10 |     10 |       10 |
 
-Quick launch uses 80% power. All other rows use full power. Hoops, score and bolts are averages per flight. Fully upgraded runs use Warp Drive level 8 and four level 5 upgrades.
+## Power-ups
 
-| Controls | Upgrades | Median ft | Hoops | Score | Bolts |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Quick launch, hands off | None | 707 | 3.9 | 1,630 | 68 |
-| Full launch, hands off | None | 915 | 4.2 | 2,001 | 78 |
-| Hold boost | None | 1,061 | 4.6 | 1,911 | 83 |
-| Dive whenever ready | None | 891 | 7.5 | 4,257 | 88 |
-| Boost below 5 m, dive above 7 m | None | 1,350 | 8.7 | 4,232 | 111 |
-| Keyboard | None | 2,825 | 15.5 | 7,036 | 211 |
-| Analog | None | 3,817 | 33.3 | 21,655 | 390 |
-| Full launch, hands off | Full | 24,607,788 | 9.7 | 19,121 | 177 |
-| Hold boost | Full | 66,442,531 | 12.8 | 33,564 | 321 |
-| Dive whenever ready | Full | 36,912,633 | 22.1 | 33,759 | 322 |
-| Keyboard | Full | 92,279,869 | 32.3 | 52,359 | 553 |
-| Analog | Full | 107,045,284 | 62.5 | 81,922 | 866 |
+[Eight parts](../src/arcade-powers.js) clip onto any disc. One slot is free. The second costs 8 cores and the third 35.
 
-With no upgrades, analog steering chained at least five hoops on 98 tracks. Its longest streak was 27 on seed `1662113688`. Fully upgraded, it chained 35 on seed `1422763360` and traveled 136,575,032 ft on seed `978983473`.
+| Part         | Rarity    | Cores per level              | At full level                |
+| ------------ | --------- | ---------------------------- | ---------------------------- |
+| Warp Drive   | Mythic    | 4, 7, 12, 18, 26, 36, 50, 70 | 4,921,260 ft wormholes       |
+| Rocket Pods  | Rare      | 4, 11, 24                    | Three two-second burns a run |
+| Boom Charge  | Uncommon  | 4, 10, 22                    | Three blasts a run           |
+| Glider Wings | Common    | 3, 8, 18                     | 36% slower fall              |
+| Second Wind  | Epic      | 6, 14, 30                    | Two rescues a run            |
+| Wingmen      | Rare      | 5, 12, 26                    | Much wider reach             |
+| Gyro Ring    | Uncommon  | 4, 9, 20                     | Saves a chain three times    |
+| Lucky Star   | Legendary | 5, 13, 28                    | 50% more coins               |
 
-## Gadget frequency
+A wormhole opens only when the player presses its button. It costs one core, then two, four and eight for each further one in the same run, with 180 m of track between them. The open gate reels the disc in, so a paid core is never wasted, and hoops skipped on the way in don't break a chain. A lucky supernova doubles the range (8 to 15% of the time). Boosting inside the tunnel adds 50%.
 
-Every quick launch collected a hoop and at least one gadget and funded a 40-bolt upgrade. Counts below are total contacts per 100 launches without upgrades. The last column counts distinct analog flights with each pickup. A mystery box counts once as a box, regardless of its reward.
+## Throws and track
 
-| Pickup | Quick launch | Full launch | Analog steering | Analog runs with pickup |
-| --- | ---: | ---: | ---: | ---: |
-| Bomb | 66 | 35 | 270 | 94 |
-| Trampoline | 45 | 22 | 214 | 88 |
-| Rocket | 11 | 25 | 116 | 71 |
-| Portal | 7 | 23 | 117 | 65 |
-| Magnet | 11 | 23 | 116 | 71 |
-| Mystery box | 12 | 27 | 123 | 69 |
-| Balloon | 20 | 47 | 130 | 72 |
+A straight, fast flick adds up to 6% speed. The first touch of the deck is a skip shot that keeps the disc's speed, so a stronger throw never lands worse than a weak one. Hoops sit 36 m apart with one toy halfway between, about one decision a second. The opening has a runway of four trampolines.
 
-All 7,340 simulated flights settled before the 180-second test guard. The sample consists of 33 configurations on 100 matched tracks and another 4,040 launches across 90 fresh profiles. The guard fails the test if a flight stalls.
+## Saves from the first release
+
+Each old upgrade level became two finer ones, and coins were multiplied by five to match new prices. Warp Drive levels, styles and records carry over. **Start over** at the bottom of the garage clears Frenzy progress only.

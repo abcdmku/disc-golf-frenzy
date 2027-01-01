@@ -21,7 +21,7 @@ const forecast = (round) =>
     .map((t) => `<span>${icon(weatherIcons[t], 19)} ${t}</span>`)
     .join(' ')
 const arcadeLink = () =>
-  `<button class="club-arcade bounce" data-nav="arcade">${art('rocket')}<span><strong>Frenzy Arcade</strong>Blast through hoops, chase distance and upgrade your cannon.</span>${icon('ChevronsRight', 28)}</button>`
+  `<button class="club-arcade bounce" data-nav="arcade">${art('rocket')}<span><strong>Frenzy Arcade</strong>Throw for distance, chain hoops and build a wilder disc.</span>${icon('ChevronsRight', 28)}</button>`
 function modes(save) {
   return `<div class="mode-switch" aria-label="Game mode">
   ${['realistic', 'frenzy'].map((mode, i) => `<button data-mode="${mode}" aria-pressed="${save.mode === mode}">${icon(i ? 'Zap' : 'Leaf')} ${i ? 'Power Golf' : 'Realistic'}</button>`).join('')}</div>`

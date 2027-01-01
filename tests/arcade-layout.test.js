@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { populate } from '../src/arcade-layout.js'
+import { populate, ROW } from '../src/arcade-layout.js'
 
 test('streamed rows are identical across tiny steps, large jumps and biome seams', () => {
   const run = { seed: 0xabc01234, z: 0, objects: [] }
@@ -12,7 +12,9 @@ test('streamed rows are identical across tiny steps, large jumps and biome seams
     assert.deepEqual(list, populate({ seed: run.seed, z }))
     assert(list[0].z >= z - 24)
     assert(list.at(-1).z > z + 165)
-    assert(list.length <= 80)
+    // Few enough to read: about five rows in view, never a wall of rings.
+    assert(list.length <= 42)
+    assert(list.filter((o) => o.type === 'hoop').length <= 10)
     assert.equal(list.length, new Set(list.map((o) => o.id)).size)
   }
   assert.notDeepEqual(list, populate({ seed: run.seed + 1, z: run.z }))
@@ -35,11 +37,11 @@ test('gates remain steerable, split routes stay clear and pickups do not overlap
     const run = { seed, z: 0 }
     let last
     // Two full circuits per seed, including the return to the beach.
-    for (run.z = 0; run.z < 1800; run.z += 150) {
+    for (run.z = 0; run.z < 1800; run.z += ROW * 4) {
       const objects = populate(run)
       const hoops = objects.filter((o) => o.type === 'hoop')
-      for (let z = run.z; z < run.z + 150; z += 25) {
-        const row = hoops.filter((o) => o.z >= z && o.z < z + 25)
+      for (let z = run.z; z < run.z + ROW * 4; z += ROW) {
+        const row = hoops.filter((o) => o.z >= z && o.z < z + ROW)
         assert(row.length === 1 || row.length === 2)
         const [main, fork] = row
         if (fork) {
@@ -47,8 +49,8 @@ test('gates remain steerable, split routes stay clear and pickups do not overlap
           assert.equal(main.z, fork.z)
         }
         if (last) {
-          assert.equal(main.z - last.z, 25)
-          assert(Math.abs(main.x - last.x) <= 5)
+          assert.equal(main.z - last.z, ROW)
+          assert(Math.abs(main.x - last.x) <= 6)
         } else {
           assert.equal(main.x, 0)
           assert.equal(main.y, 8)
@@ -75,6 +77,21 @@ test('gates remain steerable, split routes stay clear and pickups do not overlap
   }
   assert.deepEqual(
     seen,
-    new Set(['hoop', 'coin', 'trampoline', 'bomb', 'rocket', 'box', 'magnet', 'portal', 'balloon']),
+    new Set(['hoop', 'coin', 'trampoline', 'bomb', 'rocket', 'box', 'magnet', 'core', 'balloon']),
   )
+})
+
+test('each gap holds one toy, apart from the opening runway that catches every launch', () => {
+  for (let seed = 0; seed < 64; seed++) {
+    const run = { seed, z: 0 }
+    const seen = new Map()
+    for (run.z = 0; run.z < 1500; run.z += 100)
+      for (const o of populate(run)) if (!['hoop', 'coin'].includes(o.type)) seen.set(o.id, o)
+    const rows = Map.groupBy(seen.values(), (o) => o.row)
+    for (const [row, toys] of rows) {
+      if (row === 2 || row === 3) assert(toys.every((o) => o.type === 'trampoline' && Math.abs(o.x) < 1))
+      else assert.equal(toys.length, 1)
+      assert.equal(row % 4 === 0, toys[0].type === 'core')
+    }
+  }
 })

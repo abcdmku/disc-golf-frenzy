@@ -4,7 +4,7 @@
 
 ## How a run sounds
 
-- Each notch on the launch meter makes a mechanical click. A stronger launch adds weight to the cannon blast.
+- Each notch on the throw meter makes a click. Letting go sounds a whoosh that deepens with power.
 - Every hoop raises the pitch of the next success cue up to ten links. Every fifth link adds a sparkle. Breaking a chain of two or more plays a soft descending cue.
 - Bolts in a string get brighter and quieter. Pickups within 52 ms share a sound so a magnet collecting an entire cluster stays comfortable.
 - Steering pans the rushing air. Speed and descent change its brightness. Boosts, rockets and portals change the engine pitch, filtering and volume. Flying the UFO raises the pitch of that engine.
@@ -16,14 +16,14 @@
 
 All source packs listed here are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The arcade mix uses local copies of these recordings, with trims, filtering, level adjustments, layering, pitch changes and fades.
 
-| Source | Recordings |
-| --- | --- |
-| [Kenney, Casino Audio](https://kenney.nl/assets/casino-audio) | `chips-stack-5`, `chips-handle-2`, `chips-collide-2`, `die-throw-4` |
-| [Kenney, Digital Audio](https://kenney.nl/assets/digital-audio) | `phaseJump1`, `phaseJump2`, `powerUp4`, `powerUp6`, `phaserUp4`, `highUp`, `phaserDown3`, `pepSound4` |
-| [Kenney, Impact Sounds](https://kenney.nl/assets/impact-sounds) | `impactGeneric_light_003`, `impactPunch_heavy_000`, `impactPunch_medium_000`, `impactSoft_heavy_002`, `impactPlate_light_000`, `impactPlank_medium_002` |
-| [Kenney, Interface Sounds](https://kenney.nl/assets/interface-sounds) | `pluck_001`, `tick_002`, `drop_001`, `drop_003`, `glass_001`, `glass_004`, `glass_005`, `maximize_003`, `scroll_001`, `question_002`, `select_005`, `bong_001`, `confirmation_003` |
-| [Kenney, Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | `lowFrequency_explosion_001`, `explosionCrunch_000`, `explosionCrunch_003`, `thrusterFire_003`, `laserLarge_002`, `impactMetal_002`, `forceField_002`, `slime_000`, `spaceEngineSmall_001`, `spaceEngineLow_002` |
-| [Nox Sound Design, Essentials Series](https://nox-sound-design.itch.io/essentials-series-sfx-nox-sound) | Calm wind excerpt from the game's existing [field recordings](audio.md) |
+| Source                                                                                                  | Recordings                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Kenney, Casino Audio](https://kenney.nl/assets/casino-audio)                                           | `chips-stack-5`, `chips-handle-2`, `chips-collide-2`, `die-throw-4`                                                                                                                                              |
+| [Kenney, Digital Audio](https://kenney.nl/assets/digital-audio)                                         | `phaseJump1`, `phaseJump2`, `powerUp4`, `powerUp6`, `phaserUp4`, `highUp`, `phaserDown3`, `pepSound4`                                                                                                            |
+| [Kenney, Impact Sounds](https://kenney.nl/assets/impact-sounds)                                         | `impactGeneric_light_003`, `impactPunch_heavy_000`, `impactPunch_medium_000`, `impactSoft_heavy_002`, `impactPlate_light_000`, `impactPlank_medium_002`                                                          |
+| [Kenney, Interface Sounds](https://kenney.nl/assets/interface-sounds)                                   | `pluck_001`, `tick_002`, `drop_001`, `drop_003`, `glass_001`, `glass_004`, `glass_005`, `maximize_003`, `scroll_001`, `question_002`, `select_005`, `bong_001`, `confirmation_003`                               |
+| [Kenney, Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds)                                         | `lowFrequency_explosion_001`, `explosionCrunch_000`, `explosionCrunch_003`, `thrusterFire_003`, `laserLarge_002`, `impactMetal_002`, `forceField_002`, `slime_000`, `spaceEngineSmall_001`, `spaceEngineLow_002` |
+| [Nox Sound Design, Essentials Series](https://nox-sound-design.itch.io/essentials-series-sfx-nox-sound) | Calm wind excerpt from the game's existing [field recordings](audio.md)                                                                                                                                          |
 
 The air sweeps for launch, hoop, portal and dive reuse short cuts of the original OpenAI Sound throw effect in [fairway.mp3](../public/audio/fairway.mp3).
 

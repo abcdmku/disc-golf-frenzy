@@ -1,0 +1,81 @@
+// Parts that clip onto any disc. Warp Cores unlock them, upgrade them and
+// open more slots. Active ones get a button in flight. The rest just work.
+export const POWERS = [
+  {
+    id: 'warp',
+    name: 'Warp Drive',
+    rarity: 'Mythic',
+    active: true,
+    prices: [4, 7, 12, 18, 26, 36, 50, 70],
+    description: 'Spend a core in flight to open a wormhole.',
+    color: '#a04dff',
+  },
+  {
+    id: 'rockets',
+    name: 'Rocket Pods',
+    rarity: 'Rare',
+    active: true,
+    prices: [4, 11, 24],
+    description: 'Two pods that burn hard for two seconds.',
+    levels: ['1 burn a run', '2 burns a run', '3 burns a run'],
+    color: '#ff5a3c',
+  },
+  {
+    id: 'charge',
+    name: 'Boom Charge',
+    rarity: 'Uncommon',
+    active: true,
+    prices: [4, 10, 22],
+    description: 'Sets off a blast that kicks you back into the sky.',
+    levels: ['1 blast a run', '2 blasts a run', '3 blasts a run'],
+    color: '#ffb02e',
+  },
+  {
+    id: 'wings',
+    name: 'Glider Wings',
+    rarity: 'Common',
+    prices: [3, 8, 18],
+    description: 'Fold out to fall slower and carry farther.',
+    levels: ['12% slower fall', '24% slower fall', '36% slower fall'],
+    color: '#4de3ff',
+  },
+  {
+    id: 'spring',
+    name: 'Second Wind',
+    rarity: 'Epic',
+    prices: [6, 14, 30],
+    description: 'Springs you back up when you would have stopped.',
+    levels: ['1 rescue a run', '1 big rescue', '2 big rescues'],
+    color: '#5dffa6',
+  },
+  {
+    id: 'wingmen',
+    name: 'Wingmen',
+    rarity: 'Rare',
+    prices: [5, 12, 26],
+    description: 'Two mini discs fly beside you and widen your reach.',
+    levels: ['Small reach', 'Medium reach', 'Huge reach'],
+    color: '#ff86d3',
+  },
+  {
+    id: 'gyro',
+    name: 'Gyro Ring',
+    rarity: 'Uncommon',
+    prices: [4, 9, 20],
+    description: 'Keeps your chain alive when you miss a hoop.',
+    levels: ['1 save a run', '2 saves a run', '3 saves a run'],
+    color: '#7f9bff',
+  },
+  {
+    id: 'lucky',
+    name: 'Lucky Star',
+    rarity: 'Legendary',
+    prices: [5, 13, 28],
+    description: 'Every run pays extra coins.',
+    levels: ['+20% coins', '+35% coins', '+50% coins'],
+    color: '#ffe14a',
+  },
+]
+// Cost in cores of the second and third attachment slot.
+export const SLOT_PRICES = [8, 35]
+export const powerById = (id) => POWERS.find((p) => p.id === id)

@@ -1,21 +1,36 @@
 # Frenzy gadgets
 
-The seven toys in [stunts.glb](../public/arcade/gadgets/stunts.glb) use five models from the December 2021 release of Quaternius’s [Ultimate Platformer Pack](https://quaternius.itch.io/ultimate-platformer-pack), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The bomb, trampoline, rocket, magnet, mystery box and balloon live in [stunts.glb](../public/arcade/gadgets/stunts.glb). A [Blender script](../tools/blender/gadgets.py) builds all of them from scratch, using the shared helpers in [kit.py](../tools/blender/kit.py). No downloaded models are used.
 
-| Source files in the extracted pack     | Use in Frenzy                                         |
-| -------------------------------------- | ----------------------------------------------------- |
-| `Level and Mechanics/OBJ/Bomb.obj`     | Recolored bomb with a flashing fuse                   |
-| `Level and Mechanics/OBJ/Bouncer.obj`  | Widened spring pad with a rubber base and jump arrows |
-| `Cubes/OBJ/Cube_Question.obj`          | Gold and violet mystery box                           |
-| `Powerups and Pickups/OBJ/Star.obj`    | Mystery box decorations                               |
-| `Powerups and Pickups/OBJ/Thunder.obj` | Lightning emblems on the spring pad and magnet        |
+The question marks on the mystery box are shaped from [Lilita One](https://fonts.google.com/specimen/Lilita+One), the game's display font, under the [SIL Open Font License](../public/licenses/lilita-one.txt).
 
-The [conversion script](../tools/bake-gadgets.mjs) builds the rocket, magnet, portal and balloon bodies, adds the decorations and combines each toy into one mesh. It stores positions and normals as normalized 16-bit integers and colors as 8-bit values. The output contains all seven meshes with no external textures.
+## Rebuild
 
-The game ships with the converted file. To rebuild it, install dependencies with `npm ci` and point the script at the folder containing `Cubes`, `Level and Mechanics` and `Powerups and Pickups`.
+Install dependencies with `npm ci`, because the script reads the font from `node_modules`. Then run Blender 4.3:
 
 ```sh
-node tools/bake-gadgets.mjs "/path/to/Ultimate Platformer Pack - Dec 2021"
+blender -b --factory-startup --python tools/blender/gadgets.py
 ```
 
-[The WebGL renderer](../src/arcade-gadgets.js) draws one batch per visible toy type and a shared batch for shadows and visual effects. Reduced motion freezes the toys and removes the sparkles. While the file loads or if it fails to load, the renderer uses the same painted icons as the [Canvas renderer](../src/arcade-flat.js). Both use the gameplay object positions and radii.
+It prints the triangle count of every model and writes the GLB. Limits are 9,000 triangles for a near model (trampoline and bed together), 1,500 for a far one and 900 KB for the file.
+
+## Models
+
+Each toy fits a radius of 1 around the origin and faces the approaching player. It comes in a near version and a `Far` version, which is used past 45 m and everywhere on low quality. Moving pieces are separate models:
+
+| Model           | Use                                                     |
+| --------------- | ------------------------------------------------------- |
+| `Spark`         | Burning end of the bomb's fuse                          |
+| `Flame`         | Rocket jet, hung from the nozzle                        |
+| `Arc`, `ArcAlt` | Magnet sparks, swapped and mirrored to flicker          |
+| `Bed`, `BedFar` | Trampoline mat, arrows and small springs, bent on a hit |
+
+If the fuse moves, copy the tip position the script prints into `FUSE` in the renderer.
+
+## In the game
+
+[The renderer](../src/arcade-gadgets.js) draws one instanced batch per finish and model, with the materials from [arcade-look.js](../src/arcade-look.js). Toys grow in between 125 m and 108 m. The arrows on a row of trampolines light up in turn.
+
+Hit reactions read `run.events` and run time, so a replay looks the same. The mat dips and rebounds, the bomb and balloon swell and pop, the box spins away, the rocket blasts off and the magnet snaps to the rider. Reduced motion freezes the toys and skips the reactions.
+
+While the file loads, or if it fails, the renderer shows the painted icons from the [Canvas renderer](../src/arcade-flat.js) at the same positions.

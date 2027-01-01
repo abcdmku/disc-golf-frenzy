@@ -11,7 +11,6 @@ import { designer } from './cosmetics.js'
 import { training, practice } from './training.js'
 import { profile } from './profile.js'
 import { challengesScreen } from './challenges.js'
-import { story } from './story.js'
 import './home.css'
 import './campaign.css'
 import './shop.css'
@@ -19,7 +18,6 @@ import './training.css'
 import './cosmetics.css'
 import './profile.css'
 import './challenges.css'
-import './story.css'
 import './play.css'
 import './field.css'
 
@@ -46,7 +44,6 @@ const routes = {
   practice,
   profile,
   challenges: challengesScreen,
-  story,
 }
 
 function toast(text) {
@@ -153,7 +150,7 @@ async function go(next, data = {}) {
   root.dataset.page = next
   setScene(next)
   if (next === 'arcade') {
-    root.innerHTML = '<div class="home loading"><span>Loading the cannon…</span></div>'
+    root.innerHTML = '<div class="home loading"><span>Warming up your arm…</span></div>'
     try {
       const { playArcade } = await import('./arcade.js')
       if (token === navigation) cleanup = playArcade(ctx, data)
@@ -213,7 +210,6 @@ function home() {
       </nav>
     </div>
     <div class="home-footer">
-      <button class="text-btn bounce" data-nav="intro">${icon('Clapperboard')} Watch intro</button>
       <button class="text-btn bounce" data-nav="guide">${icon('CircleHelp')} How to play</button>
     </div>
   </section>`
@@ -226,8 +222,7 @@ function navigate(action) {
     commit()
     return home()
   }
-  if (action === 'start') return go(save.seenIntro ? 'hub' : 'story')
-  if (action === 'intro') return go('story', { back: 'home' })
+  if (action === 'start') return go('hub')
   if (action === 'guide') return guide(ctx)
   if (action === 'wallet') {
     if (route === 'profile') return go('profile', { ...routeData, tab: 'wallet' })

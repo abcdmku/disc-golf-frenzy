@@ -94,7 +94,6 @@ test('a purchase, non-currency claim and reward each post once across reloads', 
 test('checkpoint, settings, XP, records, familiarity and tutorial persist together', () => {
   const storage = memoryStorage()
   const save = fresh()
-  save.seenIntro = true
   save.tutorial = 3
   save.mode = 'frenzy'
   save.skills.accuracy = 50

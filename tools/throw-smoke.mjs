@@ -32,7 +32,6 @@ try {
   const state = (phase) => p.waitForSelector('.dg-play[data-phase=' + phase + ']')
   await p.goto(process.env.GAME_URL || app.resolvedUrls.local[0])
   await click('[data-nav=start]')
-  await click('.story-skip')
   await click('[data-action=first]')
   await state('ready')
   await p.waitForTimeout(1450)

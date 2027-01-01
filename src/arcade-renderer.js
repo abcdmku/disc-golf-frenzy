@@ -1,9 +1,12 @@
 import * as T from 'three'
+import { createStage } from './arcade-look.js'
 import { createSky } from './arcade-sky.js'
 import { createTrack } from './arcade-track.js'
 import { createLand } from './arcade-land.js'
-import { createCannon } from './arcade-cannon.js'
+import { createThrow } from './arcade-throw.js'
+import { createParts } from './arcade-parts.js'
 import { createLoot } from './arcade-loot.js'
+import { createGate } from './arcade-gate.js'
 import { createGadgets } from './arcade-gadgets.js'
 import { createRider } from './arcade-skins.js'
 import { createEffects } from './arcade-effects.js'
@@ -21,7 +24,11 @@ const impulse = {
   bounce: 0.28,
   hoop: 0.15,
   rocket: 0.65,
-  portal: 0.55,
+  rockets: 0.6,
+  charge: 1,
+  spring: 0.6,
+  gate: 0.5,
+  core: 0.4,
   dive: 0.22,
 }
 
@@ -44,30 +51,31 @@ function createLens(settings) {
     energy = 0,
     settle = 0
   function update(frame) {
-    const { run: r, dt, angle, aim, phase, power, clock } = frame
+    const { run: r, dt, angle, aim, phase, clock } = frame
     const aspect = camera.aspect
     const phone = smoothstep(1 / aspect, 1, 2.1)
     const reduced = settings.reduced
     const size = lerp(1, 1.22, phone)
-    const launchFov = lerp(53, 68, phone)
+    const launchFov = lerp(50, 64, phone)
     if (previous !== r) {
       previous = r
       read = 0
       lead = rise = roll = drift = energy = settle = 0
-      jolt = phase === 'flight' ? 0.39 : 0
+      jolt = phase === 'flight' ? 0.3 : 0
     }
     const ready = phase === 'ready' || phase === 'charging'
-    const charge = phase === 'charging' && !reduced ? power : 0
-    const pan = !reduced && ready ? 0.18 * sin(clock * 0.63) : 0
-    launch.set(4.75 * (1 - 0.81 * phone) + pan, 6.6 + phone * 0.45, 9.4 * size + charge * 0.36)
-    look.set(0.28 + aim * 0.094, 4.58 + (angle - 21) * 0.042, -6.8)
+    // Stand behind the throwing hand. Lean back with the pull.
+    const charge = reduced ? 0 : (frame.draw || 0) * (1 - (frame.snap || 0))
+    const pan = !reduced && ready ? 0.07 * sin(clock * 0.63) : 0
+    launch.set(0.45 + pan, 4.62 + 0.06 * charge, 3.75 + phone * 0.75 + charge * 0.42)
+    look.set(0.12 + aim * 0.1, 2.55 - 0.15 * phone + (angle - 21) * 0.045, -8)
     camera.position.copy(launch)
     camera.lookAt(look)
-    camera.fov = launchFov - charge * 2.1
+    camera.fov = launchFov - charge * 2.5
     if (!ready) {
       start.copy(camera.quaternion)
       const chase = smoothstep(r.time, 0, reduced ? 0.33 : 0.61)
-      const heat = r.done ? 0 : r.warp ? 1.25 : r.portal ? 1 : r.boosting || r.rocket ? 0.8 : 0
+      const heat = r.done ? 0 : r.warp ? 1.25 : r.gate ? 1 : r.boosting || r.rocket ? 0.8 : 0
       const speed = clamp((r.vz - 20) / 38, 0, 1)
       const zoom = clamp(settings.camera || 1, 0.7, 1.35)
       if (r.done) settle += dt
@@ -101,6 +109,13 @@ function createLens(settings) {
         camera.position.addScaledVector(shake, jolt)
         jolt *= Math.exp(-10 * dt)
       }
+    }
+    // Look-dev and store renders can frame their own shot around the rider.
+    if (frame.shot) {
+      const { from, at, fov } = frame.shot
+      camera.position.set(r.x + from[0], r.y + from[1], -r.z + from[2])
+      camera.fov = fov
+      camera.lookAt(r.x + at[0], r.y + at[1], -r.z + at[2])
     }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
@@ -142,7 +157,7 @@ function marker(scene) {
       }
       dots.visible = !shadow.visible
       if (!dots.visible) return
-      const id = [angle, aim, power, run.levels.launch, run.levels.drive, run.disc.id].join(',')
+      const id = [angle, aim, power, run.levels.launch, run.ride].join(',')
       if (key !== id) {
         key = id
         path = trajectory(run, { angle, aim, power }).filter((p) => p.z > 1.2 && p.z < 19.5)
@@ -173,54 +188,52 @@ function marker(scene) {
 export function createArcadeRenderer(canvas, settings) {
   const low = settings.quality === 'low'
   const context = canvas.getContext('webgl2', {
-    antialias: !low,
+    antialias: low,
     alpha: false,
     powerPreference: 'high-performance',
   })
   if (!context) return createFlat(canvas, settings)
-  const gpu = new T.WebGLRenderer({ canvas, context })
-  const scene = new T.Scene()
-  scene.background = new T.Color(0x80deff)
-  scene.fog = new T.Fog(0xbce9ff, 75, 190)
-  const hemisphere = new T.HemisphereLight(0xfff9fe, 0xffd9f1, 1.72)
-  const sun = new T.DirectionalLight(0xfff3cb, 2.12)
-  const edge = new T.DirectionalLight(0xa0daff, 0.57)
-  edge.position.set(4, 5, -10)
-  sun.castShadow = gpu.shadowMap.enabled = !low
-  gpu.shadowMap.type = T.PCFSoftShadowMap
-  sun.shadow.mapSize.setScalar(1024)
-  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 26, bottom: -26, near: 0.4, far: 118 })
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.normalBias = 0.032
-  sun.shadow.bias = -0.00023
-  sun.shadow.intensity = 0.59
-  scene.add(hemisphere, sun, sun.target, edge)
+  const stage = createStage(canvas, context, settings)
+  const { scene } = stage
   const lens = createLens(settings),
     camera = lens.camera
   const sky = createSky(scene, settings),
     track = createTrack(scene, settings),
     land = createLand(scene, settings)
-  const cannon = createCannon(scene, settings),
+  const tee = createThrow(scene, settings),
     rider = createRider(scene, settings)
   const layers = [
     sky,
     track,
     land,
-    cannon,
+    tee,
     rider,
+    createParts(scene, settings),
     marker(scene),
     createGadgets(scene, settings),
     createLoot(scene, settings),
+    createGate(scene, settings),
     createEffects(scene, settings),
     createWarpFX(scene, settings),
   ]
   const model = rider.model
-  const from = new V(0, 4.7, 0.42)
+  const from = new V()
   let width,
     height,
     bank = 0,
     pitch = 0,
     previous
+  let warmed = 0,
+    checks = 0
+  // Models stream in one by one. Warm up again whenever more have arrived.
+  function prepare() {
+    if (checks++ % 20) return
+    let size = 0
+    scene.traverse(() => size++)
+    if (size === warmed) return
+    warmed = size
+    stage.warm(camera)
+  }
   const native = Math.min(window.devicePixelRatio || 1, low ? 1 : 1.65)
   let ratio = 0,
     moving = native,
@@ -250,7 +263,7 @@ export function createArcadeRenderer(canvas, settings) {
       width = w
       height = h
       ratio = res
-      gpu.setDrawingBufferSize(w, h, res)
+      stage.resize(w, h, res)
       camera.aspect = w / h
     }
     lens.update(frame)
@@ -262,28 +275,29 @@ export function createArcadeRenderer(canvas, settings) {
       pitch = degToRad(angle)
     }
     if (ready) {
-      from.copy(cannon.socket(frame))
-      model.position.copy(from)
-      model.rotation.set(degToRad(angle), -degToRad(aim), 0, 'YXZ')
+      from.copy(tee.hold(frame, model))
     } else {
-      const travel = smoothstep(r.time, 0, 0.135)
+      tee.follow(frame)
+      const travel = smoothstep(r.time, 0, 0.16)
       model.position.set(r.x, r.y, -r.z).lerp(from, 1 - travel)
       bank = damp(bank, clamp(-r.vx * 0.032, -0.62, 0.62), 10, dt)
       pitch = damp(pitch, clamp(atan2(r.vy, Math.max(7, r.vz)) * 0.56, -0.76, 0.63), 12, dt)
       model.rotation.set(pitch, -atan2(r.vx, Math.max(14, r.vz)) * 0.42, bank, 'YXZ')
     }
-    const lightZ = Math.round((r.z + 9) / 2) * 2
-    sun.position.set(-20, 40, 16 - lightZ)
-    sun.target.position.set(0, 0, -lightZ)
+    stage.light(r.z)
     for (const layer of layers) layer.update(frame)
-    gpu.render(scene, camera)
+    if (ready) prepare()
+    stage.render(camera)
   }
   return {
     draw,
+    info() {
+      const { calls, triangles } = stage.gpu.info.render
+      return { calls, triangles }
+    },
     dispose() {
       for (const layer of layers.reverse()) layer.dispose()
-      sun.shadow.dispose()
-      gpu.dispose()
+      stage.dispose()
     },
   }
 }

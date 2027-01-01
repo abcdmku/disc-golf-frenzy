@@ -1,752 +1,645 @@
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { finish, loadParts } from './arcade-look.js'
+import { air, airShader } from './arcade-sky.js'
 
-const { PI, sin, cos } = Math
+const { PI, sin, cos, round, hypot } = Math
 const tau = PI * 2
-const white = 0xfff7dd,
-  blue = 0x344196,
-  pink = 0xff3b83,
-  gold = 0xffbc21,
-  mint = 0x32ffc1
-const accents = [pink, gold, mint, 0x8562ff, 0xff6046, 0x54dbff]
+const LOOP = 900
+const SEA = -0.85
+const NEAR = 58
 
-// Each attraction is one indexed, vertex-coloured prop, batched over the
-// currently visible section of the run. Local +Z faces the approaching disc.
-function sculpture(make) {
-  const positions = [],
-    normals = [],
-    colors = [],
-    indices = []
-  const unit = new T.Object3D()
-  const p = new T.Vector3(),
-    n = new T.Vector3(),
-    color = new T.Color()
-  const normal = new T.Matrix3()
-  const up = new T.Vector3(0, 1, 0)
-  const box = new T.BoxGeometry()
-  const ball = new T.SphereGeometry(1, 10, 6)
-  const bead = new T.SphereGeometry(1, 7, 4)
-  function part(g, tint, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
-    unit.position.set(x, y, z)
-    unit.scale.set(sx, sy, sz)
-    if (rx?.isQuaternion) unit.quaternion.copy(rx)
-    else unit.rotation.set(rx, ry, rz, 'YXZ')
-    unit.updateMatrix()
-    normal.getNormalMatrix(unit.matrix)
-    const start = positions.length / 3
-    const a = g.attributes
-    color.set(tint)
-    for (let i = 0; i < a.position.count; i++) {
-      p.fromBufferAttribute(a.position, i).applyMatrix4(unit.matrix)
-      n.fromBufferAttribute(a.normal, i).applyNormalMatrix(normal)
-      positions.push(p.x, p.y, p.z)
-      normals.push(n.x, n.y, n.z)
-      colors.push(color.r, color.g, color.b)
-    }
-    for (let i = 0; i < (g.index?.count ?? a.position.count); i++)
-      indices.push(start + (g.index?.getX(i) ?? i))
-  }
-  const cube = (...v) => part(box, ...v)
-  const orb = (c, x, y, z, w, h = w, d = w) => part(w < 1.1 ? bead : ball, c, x, y, z, w, h, d)
-  const peg = (c, x, y, z, r, h, top = r, sides = 10, rx = 0, ry = 0, rz = 0) =>
-    part(new T.CylinderGeometry(top, r, h, sides), c, x, y, z, 1, 1, 1, rx, ry, rz)
-  const ring = (c, x, y, z, r, w, rx = 0, ry = 0, rz = 0, sides = 32) =>
-    part(new T.TorusGeometry(r, w, 6, sides), c, x, y, z, 1, 1, 1, rx, ry, rz)
-  function beam(c, x, y, z, a, b, d, width) {
-    const v = new T.Vector3(a - x, b - y, d - z)
-    const length = v.length()
-    const q = new T.Quaternion().setFromUnitVectors(up, v.normalize())
-    part(box, c, (x + a) / 2, (y + b) / 2, (z + d) / 2, width, length, width, q)
-  }
-  make({ part, cube, orb, peg, ring, beam })
-  const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
-  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  g.setIndex(indices)
-  return g
+// Set pieces are built in tools/blender/land.py. Everything below is in metres
+// on the model's own ground plan: x right, z toward the camera.
+//   coast: [x, z, radius, kind] outlines for shallows and foam.
+//          kind 0 is the organic island outline, 1 is round, 2 is a square.
+//   palms: [x, y, z, scale, turn, tilt]. Their shade is baked into the piece.
+const PIECES = {
+  Cove: {
+    coast: [[0, 0, 10.5, 0]],
+    palms: [
+      [-2.4, 1.2, -3, 1.12, 10, 0],
+      [1.6, 1.24, -4.4, 0.9, 165, 4],
+      [-5.8, 0.98, 0.4, 0.74, 30, 6],
+    ],
+  },
+  Atoll: {
+    coast: [[0, 0, 6.2, 0]],
+    palms: [
+      [-0.9, 0.94, -0.9, 0.95, 172, 3],
+      [1.3, 1.02, -0.4, 0.76, 8, 8],
+    ],
+  },
+  Cliffs: {
+    coast: [
+      [0, -2, 10.4, 1],
+      [-12, 3, 7.4, 1],
+      [10, 5, 6.7, 1],
+    ],
+    palms: [
+      [-2.4, 25.4, -0.6, 0.85, 15, 0],
+      [2.8, 25.4, -1.3, 0.66, 160, 5],
+    ],
+  },
+  Arch: {
+    coast: [
+      [-10.6, 0, 6, 1],
+      [11.6, 0, 6, 1],
+    ],
+    palms: [[-5.6, 15.8, 0.6, 0.86, 20, 4]],
+  },
+  Light: { coast: [[0, 0, 11.5, 0]], palms: [[6, 0.7, -2.6, 0.8, 190, 4]] },
+  Pier: { coast: [[0, 0, 12, 0]], palms: [] },
+  Boat: { coast: [[0, 0, 1.5, 1]], palms: [], drift: true },
+  Gateau: { coast: [[0, 0, 9.3, 1]], palms: [] },
+  Lollies: { coast: [[0, 0, 7, 1]], palms: [] },
+  Cones: { coast: [[0, 0, 7, 1]], palms: [] },
+  Donut: { coast: [[0, 0, 8.5, 1]], palms: [] },
+  Gumdrops: {
+    coast: [
+      [-3.6, -0.6, 5.2, 1],
+      [4.4, -1.6, 4, 1],
+      [2, 3.6, 2.6, 1],
+    ],
+    palms: [],
+  },
+  Uptown: { coast: [[0, 0, 10.5, 2]], palms: [] },
+  Portal: { coast: [[0, 0, 10.5, 2]], palms: [] },
+  Arcade: { coast: [[0, 0, 7.5, 2]], palms: [] },
+  Donuts: { coast: [[0, 0, 7.5, 2]], palms: [] },
+  Needle: { coast: [[0, 0, 7, 2]], palms: [] },
+  Crystal: { coast: [[0, 0, 2.9, 1]], palms: [] },
 }
 
-// World-anchored glitter, whitecaps and reflected streaks stay stationary
-// under a moving camera. The sugar and cosmic zones tint the same sea.
-function lagoon() {
-  const g = new T.PlaneGeometry(460, 288).rotateX(-PI / 2)
-  const uniforms = T.UniformsUtils.clone(T.UniformsLib.fog)
-  uniforms.district = { value: 0 }
-  uniforms.seconds = { value: 0 }
-  const m = new T.ShaderMaterial({
-    fog: true,
-    uniforms,
-    vertexShader: `
-      varying vec2 ocean;
-      #include <fog_pars_vertex>
-      void main(){
-        vec4 w=modelMatrix*vec4(position,1.);
-        ocean=w.xz;
-        vec4 mvPosition=viewMatrix*w;
-        gl_Position=projectionMatrix*mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: `
-      uniform float seconds,district;
-      varying vec2 ocean;
-      #include <fog_pars_fragment>
-      void main(){
-        float lane=mod(district-ocean.y,900.);
-        vec3 water=vec3(.013,.48,.97);
-        vec3 cream=vec3(.98,.29,.51);
-        vec3 space=vec3(.064,.029,.31);
-        vec3 sea=mix(water,cream,smoothstep(282.,318.,lane));
-        sea=mix(sea,space,smoothstep(582.,618.,lane));
-        sea=mix(sea,water,smoothstep(870.,900.,lane));
-        float x=ocean.x, y=ocean.y;
-        float t=seconds;
-        float wobble=sin(x*.52+y*.21+t*.81)+sin(x*.32-y*.81+t*.68);
-        float swell=sin(y*2.23+t*2.7+wobble)+sin(y*1.54+wobble+t*.85);
-        float ripple=sin(x*1.34+y*6.1+wobble+t*2.7);
-        float mask=1.-smoothstep(.3,1.5,fwidth(y));
-        sea*=.88+.09*wobble+.06*swell;
-        sea=mix(sea,vec3(.38,.93,1.),.15*smoothstep(.4,2.,swell));
-        sea+=vec3(.66,.79,.81)*smoothstep(2.24,2.65,ripple+swell)*mask;
-        float border=abs(x)-17.+wobble*.36;
-        sea=mix(sea,vec3(.74,.99,1.),.56*(1.-smoothstep(.18,.6,border)));
-        gl_FragColor=vec4(sea,1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }`,
-  })
-  const mesh = new T.Mesh(g, m)
-  mesh.position.y = -0.85
+// One deliberate group about every 60 m on each side, staggered so that only
+// one big silhouette rises at a time. Columns: piece, x, z, turn, scale.
+const WORLDS = [
+  {
+    file: 'beach',
+    places: [
+      ['Atoll', -31, 26, 0.3],
+      ['Cove', 37, 36, -0.15],
+      ['Pier', -45, 68, 0.3],
+      ['Light', 46, 98, -0.25],
+      ['Cliffs', -104, 84, 0.3, 1.15],
+      ['Boat', -62, 112, 0.9, 1.5],
+      ['Cove', -39, 134, 0.2, 1.05],
+      ['Arch', 72, 158, -0.35, 1.1],
+      ['Atoll', 32, 168, 2.6],
+      ['Cliffs', -64, 196, 0.25],
+      ['Boat', 56, 206, -0.7, 1.4],
+      ['Cove', 39, 232, -0.1],
+      ['Atoll', -32, 250, 1.1],
+      ['Cliffs', 84, 274, -0.35, 1.05],
+      ['Boat', -66, 276, 0.6, 1.5],
+    ],
+  },
+  {
+    file: 'candy',
+    places: [
+      ['Lollies', -33, 322, 0.35],
+      ['Gateau', 39, 340, -0.2],
+      ['Gumdrops', -70, 352, 0.2, 1.7],
+      ['Cones', -35, 388, 0.25, 1.1],
+      ['Donut', 36, 404, -0.3, 1.05],
+      ['Gateau', 92, 418, 0.4, 2],
+      ['Gateau', -41, 448, 0.9],
+      ['Lollies', 34, 466, -0.3, 1.05],
+      ['Gateau', -98, 470, 0.2, 2.1],
+      ['Donut', -36, 508, 0.5],
+      ['Cones', 36, 526, -0.25, 1.15],
+      ['Gumdrops', 76, 540, -0.4, 1.8],
+      ['Lollies', -34, 566, 0.4, 1.05],
+      ['Gateau', 84, 590, 0.1, 1.5],
+    ],
+  },
+  {
+    file: 'city',
+    places: [
+      ['Crystal', -27, 612, 0.2],
+      ['Arcade', 37, 630, -0.35],
+      ['Uptown', -44, 652, 0.22],
+      ['Portal', 92, 668, -0.3, 1.45],
+      ['Needle', 52, 694, -0.3],
+      ['Donuts', -36, 712, 0.38],
+      ['Uptown', -100, 728, 0.3, 1.5],
+      ['Crystal', 27, 734, -0.3],
+      ['Portal', 44, 768, -0.25],
+      ['Arcade', -37, 786, 0.35],
+      ['Uptown', 104, 812, -0.3, 1.45],
+      ['Needle', -66, 830, 0.3, 0.95],
+      ['Donuts', 37, 838, -0.38],
+      ['Crystal', -27, 852, 0.1],
+      ['Portal', -96, 884, 0.3, 1.4],
+    ],
+  },
+]
+const WHEEL = { x: -45, z: 68, turn: 0.3, hub: 18, radius: 14 }
+const CABINS = [0xff5a6e, 0xffb82e, 0x35d6a4, 0x7a6bff, 0xff7f45, 0x3fc2ff]
+// Dolphins leap in pairs across open water: x, z, direction, delay.
+const LEAPS = [
+  [30, 66, 1, 0],
+  [32.5, 62, 1, 0.07],
+  [-31, 168, -1, 0.5],
+  [-33.5, 172, -1, 0.57],
+]
+
+const waterVertex = `
+  varying vec2 sea;
+  varying vec3 airRay;
+  void main(){
+    vec4 w=modelMatrix*vec4(position,1.);
+    sea=w.xz;
+    airRay=w.xyz-cameraPosition;
+    gl_Position=projectionMatrix*viewMatrix*w;
+  }`
+const waterFragment = `
+  varying vec2 sea;
+  varying vec3 airRay;
+  uniform float seconds,district;
+  uniform vec4 coasts[COASTS];
+  uniform vec2 turns[COASTS];
+  ${airShader}
+  float wash(vec2 p){
+    return sin(p.x+sin(p.y*.73+1.7))*sin(p.y*1.13+sin(p.x*.61));
+  }
+  // Metres to the nearest shoreline. Same outline as shore() in land.py.
+  float coast(vec2 p){
+    float best=60.;
+    for(int i=0;i<COASTS;i++){
+      vec4 c=coasts[i];
+      if(c.z<=0.)break;
+      vec2 o=p-c.xy, t=turns[i];
+      vec2 q=vec2(o.x*t.x-o.y*t.y,-o.x*t.y-o.y*t.x);
+      float l=max(length(q),.001);
+      if(l-c.z*1.6>best)continue;
+      float d;
+      if(c.w>1.5){
+        vec2 b=abs(q)-c.z+1.;
+        d=length(max(b,0.))+min(max(b.x,b.y),0.)-1.;
+      }else{
+        float f=1.;
+        if(c.w<.5){
+          vec2 a=q/l;
+          float c2=a.x*a.x-a.y*a.y,s2=2.*a.x*a.y;
+          float c3=c2*a.x-s2*a.y,s3=s2*a.x+c2*a.y;
+          float s5=s2*c3+c2*s3;
+          f+=.07*(s2*.5403+c2*.8415)+.05*(s3*-.5885+c3*.8085)+.03*s5;
+        }
+        d=l-c.z*f;
+      }
+      best=min(best,d);
+    }
+    return best;
+  }
+  void main(){
+    float lane=mod(district-sea.y,900.);
+    float sweet=smoothstep(282.,318.,lane)*(1.-smoothstep(582.,618.,lane));
+    float neon=smoothstep(582.,618.,lane)*(1.-smoothstep(870.,900.,lane));
+    vec3 deep=mix(vec3(.004,.205,.60),vec3(.80,.13,.33),sweet);
+    deep=mix(deep,vec3(.022,.010,.125),neon);
+    vec3 body=mix(vec3(.010,.42,.83),vec3(.96,.27,.47),sweet);
+    body=mix(body,vec3(.060,.026,.29),neon);
+    vec3 shoal=mix(vec3(.10,.86,.80),vec3(1.,.62,.70),sweet);
+    shoal=mix(shoal,vec3(.10,.30,.78),neon);
+
+    float t=seconds;
+    float range=length(airRay);
+    vec3 eye=-airRay/range;
+    float fine=1.-smoothstep(28.,95.,range);
+    vec2 p=sea;
+    // Slow rolling swell, then cross chop that fades before it can shimmer.
+    vec2 a=vec2(.21,.37),b=vec2(-.33,.24),c=vec2(1.17,.62),d=vec2(-.71,1.43);
+    float pa=dot(p,a)+t*.9,pb=dot(p,b)+t*.7;
+    float pc=dot(p,c)+t*1.7+sin(pa),pd=dot(p,d)+t*2.1+sin(pb)*1.3;
+    vec2 slope=.10*(a*cos(pa)+b*cos(pb))+fine*.055*(c*cos(pc)+d*cos(pd));
+    vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
+    float swell=.5+.25*(sin(pa)+sin(pb));
+    float patches=.5+.5*wash(p*.062+t*.02);
+    vec3 col=mix(deep,body,.30+.42*swell*(.6+.4*patches)+.22*patches);
+
+    // Lit wave backs drawn as soft broken strokes.
+    float stroke=sin(pc*.9+wash(p*.35)*1.6)*.5+sin(pd*.55)*.5;
+    col=mix(col,mix(body,shoal,.55),fine*.34*smoothstep(.50,1.,stroke)*(1.-.45*sweet));
+
+    float edge=coast(p);
+    float wobble=.30*wash(p*.9+vec2(t*.35,-t*.22))+.14*sin(pc);
+    float near=max(edge,0.);
+    col=mix(col,shoal,.92*exp(-near/3.1));
+    // A solid lip of foam, then two lines that roll in and dissolve.
+    float foam=1.-smoothstep(.16,.50,edge+wobble*.8);
+    float roll=fract(near*.24+t*.13);
+    float lace=smoothstep(-.35,.35,wash(p*1.7+t*.3));
+    foam=max(foam,smoothstep(.74,.82,roll)*(1.-smoothstep(.86,.97,roll))*lace*(1.-smoothstep(1.2,5.4,near))*.85);
+    float rail=abs(p.x)-17.;
+    foam=max(foam,(1.-smoothstep(.10,.34,rail+wobble*.5))*step(-2.,rail)*.7);
+    vec3 froth=mix(vec3(.90,1.,1.),vec3(1.,.93,.90),sweet);
+    froth=mix(froth,vec3(.20,1.15,1.35),neon);
+    col=mix(col,froth*.92,foam*(.94-.2*neon));
+
+    // Grazing views pick up the sky. Sun and neon leave broken glitter.
+    float facing=clamp(dot(n,eye),0.,1.);
+    float fresnel=.02+.98*pow(1.-facing,5.);
+    vec3 mirror=sRGBTransferEOTF(vec4(airColor(.16+.3*slope.x),1.)).rgb;
+    col=mix(col,mirror,fresnel*(.62-.34*sweet)*(1.-foam));
+    vec3 sun=normalize(vec3(-.52,.21,-.83));
+    vec3 ripple=normalize(vec3(-slope.x*3.1,1.,-slope.y*3.1));
+    float glint=max(dot(reflect(-eye,ripple),sun),0.);
+    float sparkle=smoothstep(.55,1.,wash(p*vec2(2.3,3.7)+vec2(t*1.3,-t*.9))*wash(p*1.9-t*.7)+.25);
+    col+=vec3(1.,.93,.74)*(pow(glint,22.)*.16+pow(glint,80.)*sparkle*1.9)*(1.-neon);
+    if(neon>.001){
+      float streak=smoothstep(.25,1.,wash(vec2(p.x*.42,p.y*.085+t*.05)))*(.55+.45*sin(pc));
+      vec3 sign=mix(vec3(1.,.10,.62),vec3(.05,.80,1.),smoothstep(-.4,.4,sin(p.x*.13+p.y*.021)));
+      col+=sign*streak*neon*.30*fine;
+      col+=sign*.34*neon*exp(-near/2.4);
+    }
+    vec3 behind=airColor(airRay.y/range);
+    #ifndef DIRECT
+      col=mix(col,sRGBTransferEOTF(vec4(behind,1.)).rgb,smoothstep(38.,178.,range));
+    #endif
+    gl_FragColor=vec4(col,1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #ifdef DIRECT
+      // Low quality draws straight to the screen, where the sky skips tone mapping.
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,behind,smoothstep(34.,140.,range));
+    #endif
+  }`
+
+function lagoon(count, low) {
+  const uniforms = {
+    ...air,
+    district: { value: 0 },
+    seconds: { value: 0 },
+    coasts: { value: Array.from({ length: count }, () => new T.Vector4()) },
+    turns: { value: Array.from({ length: count }, () => new T.Vector2(1, 0)) },
+  }
+  const mesh = new T.Mesh(
+    new T.PlaneGeometry(520, 300).rotateX(-PI / 2),
+    new T.ShaderMaterial({
+      uniforms,
+      defines: { COASTS: count, ...(low && { DIRECT: 1 }) },
+      vertexShader: waterVertex,
+      fragmentShader: waterFragment,
+    }),
+  )
+  mesh.position.y = SEA
+  mesh.frustumCulled = false
   return mesh
 }
 
-function island({ peg, orb, cube }) {
-  peg(0x72fff3, 0, -0.84, 0, 1.18, 0.055, 1.13, 20)
-  peg(white, 0, -0.79, 0, 1.075, 0.06, 1.04, 20)
-  peg(0xdf8a44, 0, -0.42, 0, 1.025, 0.8, 0.97, 20)
-  peg(0xffd27b, 0, 0.01, 0, 0.98, 0.22, 0.93, 20)
-  peg(0xffe9a3, 0, 0.14, 0, 0.93, 0.085, 0.89, 20)
-  // Sun-bleached sand, shell fragments and the foliage's cast shadow.
-  // Scale only in x/z so the deck height is the same on every sandbank.
-  for (let i = 0; i < 33; i++) {
-    const a = i * 2.39,
-      r = 0.43 + 0.375 * cos(i * 11.96)
-    cube(
-      i % 3 ? 0xffd48a : 0xfff9cf,
-      r * cos(a),
-      0.184,
-      r * sin(a),
-      i % 4 ? 0.026 : 0.054,
-      0.012,
-      0.017,
-      0,
-      i * 0.68,
-    )
-  }
-  for (let i = 0; i < 12; i++) {
-    const a = i * 2.4
-    orb(
-      i % 3 ? 0xffd17d : white,
-      cos(a) * 0.96,
-      -0.21 + 0.28 * sin(i * 15),
-      sin(a) * 0.96,
-      0.04,
-      0.1,
-      0.048,
-    )
-  }
-}
-function parasol({ part, peg, orb, beam, cube }, stripe) {
-  peg(0xd8af71, 0.47, 0.092, -0.58, 2.48, 0.01, 2.47, 14)
-  cube(white, -0.04, 0.126, 0.34, 1.19, 0.04, 2.72, 0, 0.19)
-  for (let i = 0; i < 6; i++)
-    cube(stripe, (i - 3) * 0.08 - 0.04, 0.156, (i - 3) * 0.415 + 0.34, 1.2, 0.03, 0.22, 0, 0.19)
-  peg(white, 0, 2, 0, 0.09, 4)
-  for (let i = 0; i < 12; i++) {
-    const a = (i * PI) / 6
-    const c = i % 2 ? white : stripe
-    part(new T.CylinderGeometry(0.1, 2.65, 1, 3, 1, true, a, PI / 6), c, 0, 3.5, 0)
-    part(new T.CylinderGeometry(2.65, 2.63, 0.26, 3, 1, true, a, PI / 6), c, 0, 2.87, 0)
-    beam(white, 0, 3.91, 0, 2.66 * sin(a), 3, 2.66 * cos(a), 0.05)
-  }
-  orb(gold, 0, 4.05, 0, 0.19)
-}
-function lighthouse({ peg, cube, orb, ring }) {
-  for (let i = 0; i < 7; i++) {
-    const r = 3.8 - 0.26 * i
-    peg(i % 2 ? 0xff414a : white, 0, 1.5 + 3 * i, 0, r, 3, r - 0.26, 14)
-    if (i % 2 === 0) {
-      for (let k = 0; k < 4; k++) {
-        const a = (k * PI) / 2
-        cube(blue, (r - 0.15) * sin(a), 1.55 + 3 * i, (r - 0.15) * cos(a), 1.03, 1.65, 0.3, 0, a)
-      }
-    }
-  }
-  peg(blue, 0, 21.1, 0, 2.4, 0.9, 3.5, 16)
-  ring(blue, 0, 22.7, 0, 3.25, 0.09, PI / 2)
-  for (let i = 0; i < 12; i++) {
-    const a = (tau * i) / 12
-    peg(blue, 3.25 * sin(a), 22.05, 3.25 * cos(a), 0.06, 1.33)
-    if (i % 2 === 0) peg(blue, 1.92 * sin(a), 23.4, 1.92 * cos(a), 0.14, 4)
-  }
-  peg(0xffee70, 0, 23.37, 0, 1.87, 3.7, 1.87, 12)
-  peg(pink, 0, 26.5, 0, 2.95, 2.5, 0.2, 12)
-  orb(gold, 0, 27.78, 0, 0.45)
-}
-function sailboat({ cube, part, beam }) {
-  for (const [y, w, h, d, c] of [
-    [0.05, 2.3, 0.7, 6.3, blue],
-    [0.49, 2.56, 0.35, 6.65, pink],
-    [0.8, 2.7, 0.3, 6.82, white],
-  ])
-    cube(c, 0, y, 0, w, h, d)
-  beam(white, 0, 0.8, 0, 0, 8, 0, 0.12)
-  for (const sign of [-1, 1]) {
-    const height = sign === -1 ? 6.4 : 5.4
-    for (let i = 0; i < 4; i++) {
-      const y = 1.3 + i * 0.63,
-        w = 2.4 * (1 - (i * 0.63) / height)
-      const next = i === 3 ? 7 : 1.3 + (i + 1) * 0.63
-      const top = i === 3 ? 0.01 : 2.4 * (1 - ((i + 1) * 0.63) / height)
-      const g = new T.PlaneGeometry(1, 1)
-      g.attributes.position.setXYZ(0, 0, next, 0.14 * sign)
-      g.attributes.position.setXYZ(1, 0.38, next, (top + 0.14) * sign)
-      g.attributes.position.setXYZ(2, 0, y, 0.14 * sign)
-      g.attributes.position.setXYZ(3, 0.38, y, (w + 0.14) * sign)
-      g.computeVertexNormals()
-      part(g, i === 1 ? (sign > 0 ? pink : gold) : white, 0, 0, 0)
-    }
-  }
-}
-function wheelStand({ beam, peg, cube }) {
-  for (const side of [-1, 1]) {
-    for (const arm of [-1, 1]) {
-      beam(blue, arm * 9, 0, side * 4.2, 0, 18, side * 2, 0.84)
-      beam(0x87e3ff, arm * 9.19, 0, side * 4.62, arm * 0.3, 17.9, side * 2.38, 0.32)
-      cube(pink, arm * 9, 0.6, side * 4.2, 2.5, 1.35, 2.5)
-    }
-    beam(blue, -6.9, 4, side * 3.7, 6.9, 4, side * 3.7, 0.59)
-  }
-  peg(pink, 0, 18, 0, 1, 5.8, 1, 14, PI / 2)
-  peg(gold, 0, 18, 0, 2.9, 1.2, 2.9, 20, PI / 2)
-}
-function wheel({ ring, beam, orb, peg }) {
-  for (const side of [-1, 1]) {
-    ring(pink, 0, 0, side * 1.1, 14, 0.41, 0, 0, 0, 48)
-    ring(white, 0, 0, side * 1.1, 12.8, 0.18, 0, 0, 0, 48)
-    ring(gold, 0, 0, side * 1.1, 7, 0.22)
-  }
-  for (let i = 0; i < 16; i++) {
-    const a = (tau * i) / 16,
-      x = cos(a),
-      y = sin(a)
-    const c = accents[i % 6]
-    for (const side of [-1, 1]) {
-      beam(white, 0, 0, side * 1.1, x * 14, y * 14, side * 1.1, 0.19)
-      beam(c, 7 * x, 7 * y, side * 1.1, cos(a + 0.19) * 13, sin(a + 0.19) * 13, side * 1.1, 0.17)
-      orb(c, x * 12.9, y * 12.9, side * 1.2, 0.48)
-    }
-    peg(gold, x * 14, y * 14, 0, 0.17, 3, 0.17, 6, PI / 2)
-    if (i % 2 === 0) beam(gold, 0, 0, 1.26, x * 4.63, y * 4.63, 1.26, 0.81)
-  }
-}
-function gondola({ cube, peg }) {
-  peg(0xfffcfc, 0, -1.89, 0, 1.04, 1.28, 1.44, 8)
-  peg(0xd4eeff, 0, -1.36, 0, 1.43, 0.24, 1.51, 8)
-  peg(0x443d8a, 0, -0.78, 0, 1.15, 1, 1.15, 8)
-  peg(0xffffff, 0, -0.25, 0, 1.43, 0.5, 0.81, 8)
-  for (const i of [-1, 1]) cube(white, i * 0.44, -0.78, 1.04, 0.125, 0.95, 0.15)
-}
-function cake({ peg, orb, ring, cube }) {
-  peg(0x7e2d56, 0, 0.58, 0, 6.5, 2.75, 6.6, 24)
-  peg(0xffdf99, 0, 2.54, 0, 6.6, 1.2, 6.6, 24)
-  peg(pink, 0, 3.42, 0, 6.66, 0.66, 6.66, 24)
-  peg(0xffd890, 0, 4, 0, 6.59, 0.74, 6.59, 24)
-  peg(0xff98cc, 0, 4.85, 0, 6.8, 1, 6.8, 24)
-  ring(white, 0, 5.31, 0, 6.48, 0.34, PI / 2)
-  for (let i = 0; i < 24; i++) {
-    const a = (i * tau) / 24,
-      x = sin(a),
-      z = cos(a)
-    orb(0xff98cc, x * 6.14, 4.41, z * 6.14, 0.94, 0.66 + 0.79 * (0.5 + 0.5 * cos(i * 17)), 0.94)
-    cube(accents[i % 6], 4.54 * x, 5.42, 4.54 * z, 0.69, 0.21, 0.21, 0, i * 11.41)
-  }
-}
-function lolly({ peg, ring, part, orb }) {
-  peg(white, 0, 4.4, 0, 0.23, 8.8)
-  peg(white, 0, 10, 0, 3.3, 1.03, 3.3, 30, PI / 2)
-  ring(pink, 0, 10, 0, 3.23, 0.57, 0, 0, 0, 36)
-  const points = []
-  for (let i = 0; i <= 60; i++) {
-    const a = (i * tau) / 20,
-      r = 0.02 + 0.049 * i
-    points.push(new T.Vector3(cos(a) * r, sin(a) * r, 0))
-  }
-  const frosting = new T.TubeGeometry(new T.CatmullRomCurve3(points), 68, 0.273, 6, false)
-  for (const side of [-1, 1]) part(frosting, pink, 0, 10, side * 0.54)
-  orb(white, -1.73, 11.6, 0.81, 0.57, 0.31, 0.15)
-  orb(white, -1.17, 12, 0.83, 0.18)
-}
-function scoop({ peg, orb, cube, beam }) {
-  peg(0xfea740, 0, 4, 0, 0.54, 8, 3.41, 16)
-  for (let i = 0; i < 12; i++) {
-    const a = (tau * i) / 12
-    for (const d of [-1, 1])
-      beam(
-        0xffd768,
-        0.89 * sin(a),
-        1,
-        0.89 * cos(a),
-        3.48 * sin(a + d * 0.46),
-        8,
-        3.48 * cos(a + d * 0.46),
-        0.13,
+// Scenery loses contrast early and lands exactly on the sky colour behind it,
+// so hoops and pickups always sit in front of something quieter.
+function airy(material, low) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, air)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <fog_pars_vertex>', 'varying vec3 airRay;')
+      .replace('#include <fog_vertex>', 'airRay=mvPosition.xyz*mat3(viewMatrix);')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <fog_pars_fragment>', `varying vec3 airRay;${airShader}`)
+      .replace(
+        '#include <fog_fragment>',
+        `float range=length(airRay);
+        vec3 behind=airColor(airRay.y/range);
+        ${low ? '' : 'behind=sRGBTransferEOTF(vec4(behind,1.)).rgb;'}
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,behind,smoothstep(${low ? '30.,132.' : '34.,182.'},range));`,
       )
   }
-  for (const y of [4, 6.1, 8]) peg(0xffcf74, 0, y, 0, 0.68 + y * 0.365, 0.23, 0.68 + y * 0.365, 16)
-  orb(mint, 0, 9, 0, 4.1, 3.7, 4.1)
-  orb(0xff6ca8, 0, 13, 0, 3.42)
-  for (let i = 0; i < 28; i++) {
-    const a = i * 2.3999,
-      v = cos(i * 21) * 0.82,
-      r = Math.sqrt(1 - v * v)
-    cube(
-      accents[i % 6],
-      3.49 * r * sin(a),
-      13 + 3.49 * v,
-      3.49 * r * cos(a),
-      0.81,
-      0.27,
-      0.27,
-      0,
-      a,
-      cos(i * 5),
-    )
-  }
-  orb(0xd82c60, 0, 16.31, 0, 1.04)
-  beam(0x572335, 0, 16.91, 0, 0.57, 18.31, 0.16, 0.16)
-}
-function crown({ peg, cube }) {
-  peg(0x52d88f, 0, 0, 0, 1.54, 0.36, 1.34, 12)
-  peg(0x96f467, 0, 0.24, 0, 1.34, 0.2, 1.26, 12)
-  for (let i = 0; i < 10; i++) {
-    const a = (tau * i) / 10
-    cube(0x38bd90, 1.44 * sin(a), -0.35, 1.44 * cos(a), 0.29, 0.55 + 0.6 * cos(i * 3.8), 0.13, 0, a)
-  }
+  return material
 }
 
-function beacon({ peg, ring }) {
-  peg(0x2f2779, 0, 0.05, 0, 2.73, 1.92, 2.65, 8)
-  peg(mint, 0, 1.08, 0, 2.64, 0.18, 2.8, 8)
-  peg(0x493694, 0, 1.27, 0, 2.8, 0.23, 2.25, 8)
-  for (let i = 0; i < 3; i++)
-    ring(i === 1 ? mint : pink, 0, 1.63 + i * 0.38, 0, 1.87 - 0.38 * i, 0.08, PI / 2, 0, 0, 16)
-}
-
-function shade({ peg, cube }) {
-  peg(0xe5bb72, 0, 0.07, 0, 3.15, 0.022, 3.1, 14)
-  for (let i = 0; i < 10; i++) {
-    const a = i * 0.624,
-      r = 2.54 + 0.56 * sin(i * 4.99)
-    cube(0xe5bb72, sin(a) * r, 0.072, cos(a) * r, 0.76, 0.022, 2.95, 0, a)
-  }
-}
-function skyscraper({ cube, peg, orb }, neon, offset) {
-  const base = offset ? 0x313478 : 0x452778
-  const facade = offset ? 0x437ba4 : 0x613689
-  cube(base, 0, 10, 0, 8, 22, 7.7)
-  cube(facade, 0, 21, 0, 6.1, 6, 6.8)
-  cube(base, 0, 24.5, 0, 4.1, 2, 4.6)
-  for (const sign of [-1, 1]) {
-    cube(neon, sign * 3.82, 10.5, 3.9, 0.24, 21, 0.22)
-    cube(0x282669, sign * 3.51, 14, 1.95, 0.72, 20, 1.1)
-    cube(neon, sign * 3.51, 14, 2.48, 0.22, 20, 0.17)
-    for (let i = 0; i < 7; i++) {
-      const y = i * 2.49 + 3
-      cube(0x292361, sign * 4.04, y, 0, 0.19, 1.61, 7.31)
-      cube((i + offset) % 3 ? facade : neon, sign * 4.16, y, 0, 0.16, 0.52, 6.9)
-      cube((i + offset) % 3 ? facade : neon, sign * 1.7, y, 3.86, 2.87, 0.79, 0.17)
-    }
-  }
-  for (const y of [20, 22, 23.7, 25.4])
-    cube(
-      neon,
-      0,
-      y,
-      0,
-      y === 20 ? 8.34 : y === 25.4 ? 4.2 : 6.39,
-      0.24,
-      y === 20 ? 8.18 : y === 25.4 ? 4.8 : 7.12,
-    )
-  peg(0x493b8c, 0, 26.9, 0, 0.25, 3.35, 0.13)
-  orb(neon, 0, 28.64, 0, 0.56)
-}
-function spaceNeedle({ peg, ring, orb }) {
-  peg(0x493694, 0, 17, 0, 4, 36, 1.42, 9)
-  for (const y of [6, 13, 21, 28]) ring(mint, 0, y, 0, 4.33 - y * 0.07, 0.29, PI / 2)
-  peg(blue, 0, 36, 0, 2.5, 4.3, 8.9, 16)
-  peg(0xfe27ab, 0, 38.43, 0, 9.1, 0.6, 9.1, 16)
-  peg(0x363476, 0, 39.67, 0, 7, 2.1, 7, 16)
-  peg(0x5768e8, 0, 41.84, 0, 8.3, 2.3, 2.8, 16)
-  ring(mint, 0, 40.74, 0, 8.26, 0.45, PI / 2)
-  peg(mint, 0, 46.9, 0, 0.86, 11.4, 0.12, 10)
-  orb(pink, 0, 52.7, 0, 1.33)
-  ring(gold, 0, 39, 0, 11.1, 0.19, 1.42, 0, 0.65, 38)
-}
-
-const matrix = new T.Matrix4(),
-  pos = new T.Vector3(),
-  scale = new T.Vector3(),
-  rotation = new T.Quaternion(),
+const spot = new T.Vector3(),
+  size = new T.Vector3(),
+  turnBy = new T.Quaternion(),
   euler = new T.Euler()
-function transform(x, y, z, w, h, d, ry, rx, rz) {
-  return matrix.compose(
-    pos.set(x, y, -z),
-    rotation.setFromEuler(euler.set(rx, ry, rz, 'YXZ')),
-    scale.set(w, h, d),
+function pose(target, x, y, z, s = 1, turn = 0, tilt = 0, pitch = 0) {
+  return target.compose(
+    spot.set(x, y, z),
+    turnBy.setFromEuler(euler.set(pitch, turn, tilt, 'YXZ')),
+    size.set(s, s, s),
   )
 }
 
 export function createLand(scene, settings = {}) {
   const low = settings.quality === 'low'
+  const ahead = low ? 130 : 184
   const root = new T.Group()
-  root.name = 'Boardwalk islands'
+  root.name = 'Scenery'
   scene.add(root)
-  const water = lagoon()
+  const water = lagoon(low ? 5 : 10, low)
   root.add(water)
-  const batches = new Map()
-  const material = new T.MeshPhongMaterial({
-    vertexColors: true,
-    side: T.DoubleSide,
-    shininess: 27,
-    specular: 0x1e1a30,
-  })
-  const packed = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide })
-  let dirty = true,
-    closed = false
   const abort = new AbortController()
-  function batch(name) {
-    if (!batches.has(name)) batches.set(name, { instances: [], mesh: null })
-    return batches.get(name)
-  }
-  function upload(name, geometry, mat = material) {
-    const b = batch(name)
-    if (!b.instances.length) return
-    geometry.computeBoundingBox()
-    // Margin lets the chase camera coast a few frames between visibility checks.
-    for (const item of b.instances)
-      item.bounds = geometry.boundingBox.clone().applyMatrix4(item.matrix).expandByScalar(4)
-    const mesh = (b.mesh = new T.InstancedMesh(geometry, mat, b.instances.length))
-    mesh.name = 'Island ' + name
-    mesh.count = 0
-    mesh.frustumCulled = false
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    root.add(mesh)
-    dirty = true
-  }
-  function put(name, x, y, z, w = 1, h = w, d = w, ry = 0, rx = 0, rz = 0, tint = 0xffffff) {
-    batch(name).instances.push({
-      z,
-      matrix: transform(x, y, z, w, h, d, ry, rx, rz).clone(),
-      tint: new T.Color(tint),
-    })
+  const materials = new Map()
+  const batches = new Map()
+  const coasts = []
+  let closed = false,
+    dirty = true,
+    wheel
+
+  function material(name, far) {
+    // Far twins are one plain satin skin, which skips the clearcoat pass.
+    const key = far && name !== 'glow' ? 'far' : name
+    if (!materials.has(key)) {
+      const made = key === 'far' ? finish('matte', { roughness: 0.66 }) : finish(name)
+      materials.set(key, airy(made, low))
+    }
+    return materials.get(key)
   }
 
-  let state = 727
-  const rnd = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 12; i++) {
-      const z = 8 + 24 * i + (side > 0 ? 9 : 0)
-      const x = side * (25 + 4 * rnd())
-      const r = 6.1 + rnd() * 1.6
-      put('beach', x, 0, z, r, 1, 8.4 + rnd() * 3.5)
-      const palm = i % 3 === 1 ? 'PalmTree_3' : 'PalmTree_4'
-      const size = 2.31 + 1.94 * rnd()
-      put('shade', x + 0.5, 0.126, z + 2.13, 1, 1, 0.81, 1.52 * i)
-      put(palm, x + side * 1.75, 0.08, z + 2, size, size, size, tau * rnd(), 0, side * 0.11)
-      if (i % 2 === 0 && !low)
-        put('PalmTree_4', x - side * 1.6, 0.08, z + 3, 1.96, 2.38, 1.96, 1.3 * i, 0, side * 0.28)
-      const fernYaw = tau * rnd(),
-        fernYaw2 = tau * rnd()
-      if (!low) {
-        put('Plant_1', x - side * 2, 0.14, z + 1.84, 2.9, 2.8, 2.31, fernYaw)
-        put('Plant_1', x, 0.14, z + 3.7, 3.4, 3.2, 3.0, fernYaw2)
-      }
-      put('Rock_Moss_4', x + side * 0.92, 0.16, z + 4.3, 3.7, 3.4, 2.9, 1.81)
-      if (i % 3 !== 1) put(i % 2 ? 'parasol' : 'aqua', x - side * 1.27, 0.1, z - 3.4, 1, 1, 1, i * 4.4)
-      if (i % 3 === 0) put('boat', side * (45 + 19 * rnd()), -0.82, z + 22, 1.4, 1.45, 1.4, -side * 0.98)
-    }
-    for (let i = 0; i < 6; i++) {
-      const z = 32 + i * 47
-      for (let k = 0; k < 3; k++) {
-        const x = side * (62 + 39 * rnd())
-        const h = 8 + 22 * rnd()
-        put(
-          'RockPlatform_Tall',
-          x,
-          -4,
-          z + k * 9,
-          7.2,
-          h / 4.26,
-          7.6,
-          5 * rnd(),
-          0,
-          0,
-          k === 0 ? 0x4f91ae : 0x3ac7ad,
-        )
-        put('crown', x, h - 4.41, z + k * 9, 6.6, 2.7, 6.9)
-        if (k === 1 && !low) put('PalmTree_4', x, h - 3.54, z + k * 9, 2.8, 3.1, 2.8, k * 1.5)
-      }
-    }
-    for (let i = 0; i < 11; i++) {
-      const z = 315 + 26 * i + (side > 0 ? 10 : 0)
-      const x = side * (27 + 4 * rnd())
-      const r = 0.92 + rnd() * 0.31
-      put('cake', x, 0, z, r, 0.44 + 0.42 * rnd(), r, 2 * rnd())
-      if (i % 3 === 0) {
-        put('scoop', x, 3, z, 1, 1, 1, side)
-      } else {
-        put('lolly', x + side * 1.37, 2, z, 1.25, 1.25, 1.25, -side * 0.52, 0, 0.14 * side)
-        if (!low)
-          put('lolly', x - side * 2.5, 2, z - 1.58, 0.69, 0.72, 0.69, -side * 0.68, 0, -0.13 * side)
-      }
-      const fruitYaw = 2 * rnd()
-      if (!low || i % 2 === 0) put('Bush_Fruit', x - side * 2.91, 2.33, z + 2, 1.44, 1.7, 1.44, fruitYaw)
-      const height = 1.67 + 4.35 * rnd()
-      const tx = side * (60 + rnd() * 35)
-      put('cake', tx, 0, z, 2.7, height, 2.89, 1.4)
-      if (i % 2 === 0) put('scoop', tx, height * 5, z, 1.4, 1.23, 1.4)
-    }
-    for (let i = 0; i < 18; i++) {
-      const z = 609 + i * 16.38 + (side > 0 ? 5 : 0)
-      const x = side * (27 + 6 * rnd())
-      const h = 8 + 24 * rnd()
-      put(i % 2 === 0 ? 'violet' : 'cyan', x, 0, z, 1.47, h / 26, 1.52, -side * 0.18)
-      if (i % 3 === 1) put('Thunder', x, h + 3.6, z, 3.7, 3.7, 3.7, -side * 0.72)
-      for (let k = 0; k < 3; k++) {
-        const far = side * (51 + k * 22 + 9 * rnd())
-        put(
-          k % 2 === 1 ? 'violet' : 'cyan',
-          far,
-          0,
-          z + k * 3,
-          1.95,
-          0.6 + 1.95 * rnd(),
-          1.72,
-          -side * 0.38,
-        )
-      }
-      if (i % 2 === 1) {
-        const sy = 1.9 + 2.65 * rnd()
-        put('beacon', side * 21.25, 0, z + 6)
-        put(
-          'Gem_Blue',
-          side * 21.25,
-          2.54 + sy,
-          z + 6,
-          2.82,
-          sy,
-          3.2,
-          0.63,
-          0,
-          side * 0.13,
-          [mint, pink, 0x769fff][i % 3],
-        )
-      }
-    }
-    put('needle', side * 42, 0, side === 1 ? 644 : 803)
+  // A batch holds every placement of one model and a near and far mesh set.
+  function put(name, matrix, z, drift) {
+    if (!batches.has(name)) batches.set(name, { items: [], lods: [null, null], shown: [[], []] })
+    batches.get(name).items.push({ matrix, z, drift, x: matrix.elements[12], far: true })
   }
-  const fx = -38,
-    fz = 58
-  put('beach', fx, 0.088, fz, 13, 1, 10)
-  put('stand', fx, 0, fz, 1, 1, 1, 0.27)
-  put('beach', 38, 0.088, 86, 9, 1, 8.8)
-  put('lighthouse', 38, 0, 86, 1.21, 1.21, 1.21, 0.42)
-  put('beach', -36, 0.088, 212, 10, 1, 9.4)
-  put('lighthouse', -36, 0, 212, 0.97, 0.97, 0.97, -0.58)
-  for (const [name, model] of Object.entries({
-    beach: island,
-    shade,
-    crown,
-    beacon,
-    parasol: (g) => parasol(g, pink),
-    aqua: (g) => parasol(g, 0x43d6ef),
-    boat: sailboat,
-    stand: wheelStand,
-    lighthouse,
-    cake,
-    lolly,
-    scoop,
-    violet: (g) => skyscraper(g, 0xff3ccd, 0),
-    cyan: (g) => skyscraper(g, 0x51fff5, 1),
-    needle: spaceNeedle,
-  }))
-    upload(name, sculpture(model))
-  const rim = new T.Mesh(sculpture(wheel), material)
-  rim.rotation.order = 'YXZ'
-  rim.rotation.y = 0.27
-  const pods = new T.InstancedMesh(sculpture(gondola), material, 16)
-  pods.frustumCulled = false
-  for (let i = 0; i < 16; i++) pods.setColorAt(i, new T.Color(accents[i % 6]))
-  root.add(rim, pods)
-  let dolphin
-  const loader = new GLTFLoader()
-  const url = import.meta.env.BASE_URL + 'arcade/land/islands.glb'
-  fetch(url, { signal: abort.signal })
-    .then((r) => {
-      if (!r.ok) throw Error(r.status)
-      return r.arrayBuffer()
+  for (const { places } of WORLDS)
+    for (const [name, x, z, turn = 0, s = 1] of places) {
+      const { coast, palms, drift } = PIECES[name]
+      const base = pose(new T.Matrix4(), x, SEA, -z, s, turn)
+      put(name, base, z, drift ? z * 1.7 : 0)
+      for (const [px, py, pz, ps, yaw, tilt] of palms) {
+        const local = pose(
+          new T.Matrix4(),
+          px,
+          py,
+          pz,
+          ps,
+          T.MathUtils.degToRad(yaw),
+          T.MathUtils.degToRad(tilt),
+        )
+        const at = base.clone().multiply(local)
+        put('Palm', at, -at.elements[14], 0)
+      }
+      for (const [cx, cz, r, kind] of coast) {
+        spot.set(cx, 0, cz).applyMatrix4(base)
+        coasts.push({ x: spot.x, z: -spot.z, r: r * s, kind, turn })
+      }
+    }
+
+  const fresh = []
+  function instanced(parts, far, count) {
+    const shared = new T.InstancedBufferAttribute(new Float32Array(count * 16), 16)
+    shared.setUsage(T.DynamicDrawUsage)
+    return parts.map((part) => {
+      const mesh = new T.InstancedMesh(part.geometry, material(part.finish, far), 1)
+      mesh.instanceMatrix = shared
+      mesh.count = 0
+      mesh.frustumCulled = false
+      if (part.finish === 'glass') mesh.renderOrder = 3
+      root.add(mesh)
+      fresh.push(mesh)
+      return mesh
     })
-    .then((buffer) => loader.parseAsync(buffer, ''))
-    .then((file) => {
-      const materials = new Set()
-      file.scene.traverse((obj) => {
-        if (!obj.isMesh) return
-        materials.add(obj.material)
-        if (closed) {
-          obj.geometry.dispose()
-          return
-        }
-        if (obj.name === 'Dolphin') {
-          dolphin = new T.InstancedMesh(obj.geometry, packed, 4)
-          dolphin.count = 0
-          dolphin.frustumCulled = false
-          root.add(dolphin)
-        } else if (obj.name === 'Star') {
-          const star = new T.Mesh(obj.geometry, packed)
-          star.position.z = 3.26
-          star.scale.setScalar(3.22)
-          rim.add(star)
-        } else upload(obj.name, obj.geometry, packed)
+  }
+  function fill(models) {
+    for (const [name, batch] of batches) {
+      if (!models[name]) continue
+      const wanted = low ? [null, models[name + '_far']] : [models[name], models[name + '_far']]
+      const box = new T.Box3()
+      for (const { geometry } of wanted[1]) {
+        geometry.computeBoundingBox()
+        box.union(geometry.boundingBox)
+      }
+      for (const item of batch.items) {
+        // The margin covers drift and a few frames between visibility checks.
+        item.bounds = box.clone().applyMatrix4(item.matrix).expandByScalar(4)
+        item.reach = hypot(box.max.x - box.min.x, box.max.z - box.min.z) * 0.5
+      }
+      batch.lods = wanted.map((parts, i) => parts && instanced(parts, i === 1, batch.items.length))
+    }
+    if (models.Rim) {
+      wheel = ['', '_far'].map((suffix, i) => {
+        if (low && i === 0) return null
+        const rim = instanced(models['Rim' + suffix], i === 1, 1)
+        const cabins = instanced(models['Cabin' + suffix], i === 1, 16)
+        const tints = new T.InstancedBufferAttribute(new Float32Array(48), 3)
+        for (let k = 0; k < 16; k++) new T.Color(CABINS[k % 6]).toArray(tints.array, k * 3)
+        for (const mesh of cabins)
+          if (mesh.material.name !== 'satin' || i === 1) mesh.instanceColor = tints
+        return { rim, cabins }
       })
-      for (const m of materials) m.dispose()
-    })
-    .catch((e) => {
-      if (!closed) console.warn('Island model pack unavailable', e.message)
-    })
-  const dolphinPositions = [36, 124, 199, 261]
-  const ahead = low ? 116 : 167
+    }
+    if (models.Dolphin)
+      dolphins = instanced(low ? models.Dolphin_far : models.Dolphin, low, LEAPS.length)
+    // Unused variants never reach the GPU.
+    const used = new Set(root.children.map((mesh) => mesh.geometry))
+    for (const parts of Object.values(models))
+      for (const { geometry } of parts) if (!used.has(geometry)) geometry.dispose()
+    dirty = true
+  }
+  let dolphins
+  ;(async () => {
+    for (const { file } of WORLDS) {
+      const path = `${import.meta.env.BASE_URL}arcade/land/${file}.glb`
+      const models = await loadParts(path, abort.signal)
+      if (closed) {
+        for (const parts of Object.values(models)) for (const part of parts) part.geometry.dispose()
+        return
+      }
+      fill(models)
+    }
+  })().catch((error) => {
+    if (!closed) console.warn('Scenery unavailable', error.message)
+  })
+
   const frustum = new T.Frustum()
   const projection = new T.Matrix4()
   const bounds = new T.Box3()
   const eye = new T.Vector3()
-  const orientation = new T.Quaternion()
-  let aspect, fov
-  let previous = -Infinity
+  const gaze = new T.Quaternion()
+  const matrix = new T.Matrix4(),
+    sway = new T.Matrix4(),
+    hub = new T.Matrix4()
+  let aspect,
+    fov,
+    previous = -Infinity
+  const nearest = (z, at) => LOOP * round((at - z) / LOOP)
+  function show(meshes, count) {
+    for (const mesh of meshes) {
+      mesh.count = count
+      mesh.visible = count > 0
+    }
+    if (count) meshes[0].instanceMatrix.needsUpdate = true
+  }
+
+  // Pick what is visible, and which version of it, when the view has moved.
+  function survey(z, shift, camera) {
+    const at = z + shift
+    for (const batch of batches.values()) {
+      batch.shown[0].length = batch.shown[1].length = 0
+      if (!batch.lods[1]) continue
+      for (const item of batch.items) {
+        const offset = nearest(item.z, at) - shift
+        const gap = item.z + offset - z
+        if (gap < -12 - item.reach || gap > ahead + item.reach) continue
+        if (camera) {
+          bounds.copy(item.bounds)
+          bounds.min.z -= offset
+          bounds.max.z -= offset
+          if (!frustum.intersectsBox(bounds)) continue
+        }
+        const range = hypot(item.x - eye.x, item.z + offset + eye.z) - item.reach * 0.7
+        // A few metres of slack stop a piece flickering between versions.
+        item.far = low || range > (item.far ? NEAR : NEAR + 5)
+        item.offset = offset
+        batch.shown[item.far ? 1 : 0].push(item)
+      }
+      batch.lods.forEach((meshes, i) => {
+        if (!meshes) return
+        const { array } = meshes[0].instanceMatrix
+        batch.shown[i].forEach((item, k) => {
+          item.matrix.toArray(array, k * 16)
+          array[k * 16 + 14] -= item.offset
+        })
+        show(meshes, batch.shown[i].length)
+      })
+    }
+    // Hand the closest shorelines to the water.
+    const { coasts: slots, turns } = water.material.uniforms
+    const close = []
+    for (const c of coasts) {
+      const world = c.z + nearest(c.z, at) - shift
+      const gap = world - z
+      if (gap > -30 && gap < 130) close.push({ ...c, world, rank: hypot(c.x - eye.x, gap) - c.r })
+    }
+    close.sort((a, b) => a.rank - b.rank)
+    slots.value.forEach((slot, i) => {
+      const c = close[i]
+      if (!c) return slot.set(0, 0, 0, 0)
+      slot.set(c.x, -c.world, c.r, c.kind)
+      turns.value[i].set(cos(c.turn), sin(c.turn))
+    })
+  }
+
   function update({ run, clock, camera }) {
     const z = run.z,
       t = settings.reduced ? 0 : clock
     const shift = run.zoneOffset || 0
-    if (water.material.uniforms.district.value !== shift) dirty = true
-    water.material.uniforms.district.value = shift
-    water.position.z = -z - 79
-    water.material.uniforms.seconds.value = t
-    if (
-      dirty ||
-      Math.abs(z - previous) > 2.4 ||
-      (camera &&
-        (aspect !== camera.aspect ||
-          Math.abs(camera.fov - fov) > 0.5 ||
-          eye.distanceToSquared(camera.position) > 4 ||
-          Math.abs(orientation.dot(camera.quaternion)) < 0.99998))
-    ) {
+    const { district, seconds } = water.material.uniforms
+    if (district.value !== shift) dirty = true
+    district.value = shift
+    seconds.value = t
+    water.position.z = -z - 84
+    const moved =
+      camera &&
+      (aspect !== camera.aspect ||
+        Math.abs(camera.fov - fov) > 0.5 ||
+        eye.distanceToSquared(camera.position) > 4 ||
+        Math.abs(gaze.dot(camera.quaternion)) < 0.99998)
+    if (dirty || moved || Math.abs(z - previous) > 2.4) {
       previous = z
       dirty = false
       if (camera) {
         aspect = camera.aspect
         fov = camera.fov
         eye.copy(camera.position)
-        orientation.copy(camera.quaternion)
+        gaze.copy(camera.quaternion)
         frustum.setFromProjectionMatrix(
           projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
         )
       }
-      for (const { mesh, instances } of batches.values()) {
-        if (!mesh) continue
-        mesh.count = 0
-        for (const item of instances) {
-          const base = 900 * Math.round((z + shift - item.z) / 900) - shift
-          const gap = item.z + base - z
-          if (gap < -26 || gap > ahead) continue
-          if (camera) {
-            bounds.copy(item.bounds)
-            bounds.min.z -= base
-            bounds.max.z -= base
-            if (!frustum.intersectsBox(bounds)) continue
-          }
-          matrix.copy(item.matrix)
-          matrix.elements[14] -= base
-          mesh.setMatrixAt(mesh.count, matrix)
-          mesh.setColorAt(mesh.count++, item.tint)
+      survey(z, shift, camera)
+    }
+
+    // Boats rock on the swell.
+    for (const batch of batches.values()) {
+      if (!batch.items[0].drift || !batch.lods[1]) continue
+      batch.lods.forEach((meshes, i) => {
+        if (!meshes || !batch.shown[i].length) return
+        batch.shown[i].forEach((item, k) => {
+          const a = t * 0.9 + item.drift
+          pose(
+            sway,
+            0,
+            0.12 * sin(a * 1.3),
+            0,
+            1,
+            0.05 * sin(a * 0.4),
+            0.05 * sin(a),
+            0.03 * cos(a * 0.8),
+          )
+          matrix.copy(item.matrix).multiply(sway)
+          matrix.elements[14] -= item.offset
+          matrix.toArray(meshes[0].instanceMatrix.array, k * 16)
+        })
+        meshes[0].instanceMatrix.needsUpdate = true
+      })
+    }
+
+    if (wheel) {
+      const world = WHEEL.z + nearest(WHEEL.z, z + shift) - shift
+      const gap = world - z
+      const visible = gap > -26 && gap < ahead
+      const far = low || hypot(WHEEL.x - eye.x, world + eye.z) > 62
+      wheel.forEach((set, i) => {
+        if (!set) return
+        const on = visible && i === (far ? 1 : 0)
+        show(set.rim, on ? 1 : 0)
+        show(set.cabins, on ? 16 : 0)
+        if (!on) return
+        const spin = t * 0.16
+        pose(hub, WHEEL.x, SEA + WHEEL.hub, -world, 1, WHEEL.turn)
+        matrix
+          .copy(hub)
+          .multiply(pose(sway, 0, 0, 0, 1, 0, spin))
+          .toArray(set.rim[0].instanceMatrix.array)
+        for (let k = 0; k < 16; k++) {
+          const a = (k * tau) / 16 + spin
+          const swing = 0.07 * sin(t * 1.1 + k * 1.9)
+          pose(sway, WHEEL.radius * cos(a), WHEEL.radius * sin(a), 0, 1, 0, swing)
+          matrix
+            .copy(hub)
+            .multiply(sway)
+            .toArray(set.cabins[0].instanceMatrix.array, k * 16)
         }
-        mesh.visible = mesh.count > 0
-        if (mesh.visible) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true
-      }
+      })
     }
-    const origin = 900 * Math.round((z + shift - 100) / 900) - shift
-    const forward = fz + origin
-    rim.visible = pods.visible = forward - z > -24 && forward - z < ahead
-    if (rim.visible) {
-      rim.position.set(fx, 18, -forward)
-      rim.rotation.z = t * 0.19
-      for (let i = 0; i < 16; i++) {
-        const a = (i * tau) / 16 + t * 0.19
-        const dx = 14 * cos(a)
-        pods.setMatrixAt(
-          i,
-          transform(
-            fx + dx * cos(0.27),
-            18 + 14 * sin(a),
-            forward + dx * sin(0.27),
-            1,
-            1,
-            1,
-            0.27,
-            0,
-            0,
-          ),
+
+    if (dolphins) {
+      let count = 0
+      const { array } = dolphins[0].instanceMatrix
+      for (const [x, at, side, delay] of LEAPS) {
+        const world = at + nearest(at, z + shift) - shift
+        if (world - z < -14 || world - z > ahead * 0.7) continue
+        const a = settings.reduced ? 0.46 : (t * 0.2 + delay) % 1
+        const u = a / 0.55
+        if (u > 1) continue
+        const rise = 6.4 * (1 - 4 * (u - 0.5) ** 2) - 2.4
+        pose(
+          matrix,
+          x + side * u * 9,
+          rise,
+          -world - 14 * (u - 0.5),
+          0.9,
+          PI - side * 0.57,
+          0,
+          -Math.atan(3.1 * (0.5 - u)),
         )
+        matrix.toArray(array, count++ * 16)
       }
-      pods.instanceMatrix.needsUpdate = true
+      show(dolphins, count)
     }
-    if (dolphin) {
-      dolphin.count = 0
-      for (let i = 0; i < 4; i++) {
-        const distance = origin + dolphinPositions[i]
-        if (distance - z < -18 || distance - z > ahead) continue
-        const side = i % 2 === 0 ? 1 : -1
-        const a = settings.reduced ? 0.48 : (t * 0.264 + i * 0.33) % 1
-        const altitude = 7 * (1 - 4 * (a - 0.5) ** 2) - 2.92
-        dolphin.setMatrixAt(
-          dolphin.count++,
-          transform(
-            side * (31 + a * 9),
-            altitude,
-            distance + 15 * (a - 0.5),
-            0.88,
-            0.88,
-            0.88,
-            PI - side * Math.atan(9 / 15),
-            -Math.atan((56 * (0.5 - a)) / Math.hypot(9, 15)),
-            0.12 * side,
-          ),
-        )
-      }
-      dolphin.instanceMatrix.needsUpdate = true
-      dolphin.visible = !!dolphin.count
+
+    // Draw new models once, scaled to nothing, so they are already on the GPU
+    // before the track reaches them.
+    for (const mesh of fresh.splice(0)) {
+      if (mesh.count) continue
+      mesh.instanceMatrix.array.fill(0, 0, 16)
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.count = 1
+      mesh.visible = true
+      dirty = true
     }
   }
+
   function dispose() {
     closed = true
     abort.abort()
     root.removeFromParent()
-    root.traverse((obj) => {
-      obj.geometry?.dispose()
-      if (obj.isInstancedMesh) obj.dispose()
+    root.traverse((node) => {
+      node.geometry?.dispose()
+      if (node.isInstancedMesh) node.dispose()
     })
-    material.dispose()
-    packed.dispose()
+    for (const m of materials.values()) m.dispose()
     water.material.dispose()
   }
   return { update, dispose }

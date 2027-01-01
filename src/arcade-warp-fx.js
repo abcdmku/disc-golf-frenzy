@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { loadParts } from './arcade-look.js'
 
 const { smoothstep, clamp } = T.MathUtils
 const tau = Math.PI * 2
@@ -137,7 +137,8 @@ const wallFragment =
     // Sample the existing opaque depth only in a tight region around the
     // actual projected rider. Its silhouette stays crisp through every bank.
     gl_FragDepth=gap<1.03?riderDepth:0.;
-    gl_FragColor=vec4(field,opacity);
+    gl_FragColor=sRGBTransferEOTF(clamp(vec4(field,opacity),0.,1.));
+    #include <colorspace_fragment>
   }
 `
 
@@ -192,12 +193,13 @@ const streamFragment =
     float s=mix(d.x+d.y*d.y,max(d.x,d.y)+min(d.x,d.y)*3.8,paint.y);
     vec3 c=mix(plasma,arc,paint.x);
     c=mix(c,vec3(1.),1.-smoothstep(.08,.61,s));
-    gl_FragColor=vec4(c,opacity*mask*paint.z*(1.-smoothstep(.16,.98,s)));
+    gl_FragColor=sRGBTransferEOTF(clamp(vec4(c,opacity*mask*paint.z*(1.-smoothstep(.16,.98,s))),0.,1.));
+    #include <colorspace_fragment>
   }
 `
 
 // The six lanes hold ringed gas giants, a tiny island world and toy
-// constellations from the same Quaternius pack used beside the track.
+// constellations built for the tunnel.
 // The assembly is flattened once. All flybys share a single GPU draw.
 function orbits(models) {
   const points = [],
@@ -241,8 +243,8 @@ function orbits(models) {
   }
   piece(2, 3, globe, 0x42efff, 0.84)
   piece(2, 0, moon, 0xffd773, 0.54, 0, 0.45)
-  piece(2, 0, models.PalmTree_3, null, 0.22, 0.03, 0.89, 0, 0.1, 0.54, -0.19)
-  piece(2, 0, models.PalmTree_4, null, 0.18, -0.17, 0.89, 0, 0.02, -0.28, 0.33)
+  piece(2, 0, models.Palm, null, 0.22, 0.03, 0.89, 0, 0.1, 0.54, -0.19)
+  piece(2, 0, models.Palm, null, 0.18, -0.17, 0.89, 0, 0.02, -0.28, 0.33)
   piece(2, 0, models.Star, null, 0.37, 1.13, 0.35, 0, 0, 0.48, 0.27)
   piece(2, 0, models.Star, null, 0.23, 1.45, 0.69, 0, 0, -0.31, -0.3)
   if (models.Dolphin) {
@@ -254,13 +256,7 @@ function orbits(models) {
   }
   for (const slot of [3, 5]) {
     const crystal = slot === 3
-    piece(
-      slot,
-      crystal ? 4 : 0,
-      crystal ? models.Gem_Blue : models.Thunder,
-      crystal ? 0x7efff1 : null,
-      0.84,
-    )
+    piece(slot, crystal ? 4 : 0, crystal ? models.Gem : models.Bolt, crystal ? 0x7efff1 : null, 0.84)
     piece(slot, 0, models.Star, null, 0.52, -0.76, 0.39, 0.3, 0, 0.44, 0.35)
     piece(slot, 0, stone, 0x9284d1, 0.26, -1.37, -0.22, 0.3, 0.4, 0, -0.34)
     piece(slot, 0, stone, 0xff81af, 0.19, 1.18, -0.14, -0.38, 0.31, 0.54, -0.13)
@@ -357,7 +353,8 @@ const orbitFragment =
       c+=(.16+.11*cos(82.*rr));
       c*=.64+.36*smoothstep(-1.4,-.8,surface.x);
     }
-    gl_FragColor=vec4(c,alpha);
+    gl_FragColor=sRGBTransferEOTF(clamp(vec4(c,alpha),0.,1.));
+    #include <colorspace_fragment>
   }
 `
 
@@ -414,27 +411,15 @@ export function createWarpFX(scene, settings) {
   function prepare() {
     planets = add(orbits({}), orbitVertex, orbitFragment, 32, true, true)
     if (typeof document === 'undefined') return
-    const url = (import.meta.env?.BASE_URL ?? './') + 'arcade/land/islands.glb'
-    fetch(url, { signal: request.signal, cache: 'force-cache' })
-      .then((response) => {
-        if (!response.ok) throw new Error(String(response.status))
-        return response.arrayBuffer()
-      })
-      .then((buffer) => new GLTFLoader().parseAsync(buffer, ''))
-      .then(({ scene: pack }) => {
-        const models = {},
-          materials = new Set()
-        pack.traverse((item) => {
-          if (!item.isMesh) return
-          models[item.name] = item.geometry
-          materials.add(item.material)
-        })
+    loadParts('./arcade/warp/toys.glb', request.signal)
+      .then((toys) => {
+        const models = {}
+        for (const [name, [part]] of Object.entries(toys)) models[name] = part.geometry
         if (!request.signal.aborted) {
           const combined = orbits(models)
           planets.geometry.dispose()
           planets.geometry = combined
         }
-        for (const m of materials) m.dispose()
         for (const g of Object.values(models)) g.dispose()
       })
       .catch((error) => {
@@ -443,7 +428,7 @@ export function createWarpFX(scene, settings) {
   }
   function update({ run, camera, disc }) {
     const jump = run.warp
-    if (!planets && (run.levels?.drive || jump)) prepare()
+    if (!planets && (run.powers?.warp || jump)) prepare()
     group.visible = !!(jump && jump.progress > 0 && jump.progress < 1)
     if (!group.visible) return
     const u = clamp(jump.progress, 0, 1)
@@ -452,7 +437,7 @@ export function createWarpFX(scene, settings) {
     const v = jump.boostAt == null ? 0 : clamp((u - jump.boostAt) / (1 - jump.boostAt), 0, 1)
     const boost = smoothstep(v, 0, 1)
     const t = smoothstep(u, 0, 1)
-    const mode = jump.type === 'supernova' ? 2 : jump.type === 'wormhole' ? 1 : 0
+    const mode = jump.type === 'supernova' ? 2 : 1
     const aspect = camera.aspect
     const m = Math.min(1, aspect * 1.34)
     screen.set(aspect / m, 1 / m)
@@ -469,7 +454,7 @@ export function createWarpFX(scene, settings) {
     projected.set(0, 0, -depth - 1.31).applyMatrix4(camera.projectionMatrix)
     uniforms.riderDepth.value = 0.5 + 0.5 * projected.z
     uniforms.opacity.value =
-      smoothstep(u, 0, quiet ? 0.28 : 0.136) * (1 - smoothstep(u, quiet ? 0.72 : 0.838, 1))
+      smoothstep(u, 0, quiet ? 0.28 : 0.035) * (1 - smoothstep(u, quiet ? 0.72 : 0.838, 1))
     uniforms.motion.value = quiet ? 0 : 1
     uniforms.travel.value = quiet ? 0.2 : t * (0.98 + 0.24 * tier) + boost * 0.45
     uniforms.jump.value =
@@ -478,11 +463,7 @@ export function createWarpFX(scene, settings) {
     uniforms.speed.value = quiet ? 0 : Math.min(1.55, 4 * u * (1 - u) + 2.4 * v * (1 - v))
     uniforms.boost.value = quiet ? 0 : boost
     const { plasma, arc, shade } = uniforms
-    if (mode === 0) {
-      plasma.value.set(0.08, 0.78, 1)
-      arc.value.set(0.98, 0.18, 0.67)
-      shade.value.set(0.085, 0.13, 0.49)
-    } else if (mode === 1) {
+    if (mode === 1) {
       plasma.value.set(0.95, 0.18, 0.96)
       arc.value.set(0.13, 1, 0.95)
       shade.value.set(0.323, 0.032, 0.58)

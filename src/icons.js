@@ -13,7 +13,6 @@ import {
   ChevronsRight,
   CircleCheck,
   CircleHelp,
-  Clapperboard,
   Cloud,
   CloudLightning,
   CloudOff,
@@ -86,6 +85,9 @@ import {
   Wind,
   X,
   Zap,
+  Minus,
+  Plus,
+  Wrench,
 } from 'lucide'
 export const icons = {
   ArrowDown,
@@ -102,7 +104,6 @@ export const icons = {
   ChevronsRight,
   CircleCheck,
   CircleHelp,
-  Clapperboard,
   Cloud,
   CloudLightning,
   CloudOff,
@@ -175,4 +176,7 @@ export const icons = {
   Wind,
   X,
   Zap,
+  Minus,
+  Plus,
+  Wrench,
 }
