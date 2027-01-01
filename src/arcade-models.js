@@ -40,6 +40,36 @@ const tube = (points, radius, sides = 8, steps = 40, closed = false) =>
 const join = (parts) => mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)))
 
 export const waveTime = { value: 0 }
+
+// Basket paint: yellow steel, with a chevron band round the top.
+function painted() {
+  const m = new T.MeshPhysicalMaterial({
+    color: 0xffbe0b,
+    roughness: 0.34,
+    clearcoat: 0.6,
+    side: T.DoubleSide,
+  })
+  m.onBeforeCompile = (s) => {
+    s.vertexShader =
+      'varying vec3 onBasket;\n' +
+      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n onBasket = position;')
+    s.fragmentShader =
+      'varying vec3 onBasket;\n' +
+      s.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `float high = (onBasket.y - 6.75) / .42, turn = atan(onBasket.z, onBasket.x) / 6.28318;
+          if (abs(high) < .94) {
+            float v = abs(fract(turn * 14. + abs(high) * .3) - .5), w = clamp(fwidth(v), .001, .2);
+            diffuseColor.rgb = mix(vec3(.9, .05, .1), vec3(1., .96, .86), smoothstep(.25 - w, .25 + w, v));
+            float edge = smoothstep(.72, .76, abs(high)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06, .04, .22), edge);
+          }`,
+        )
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * .16;')
+  }
+  m.customProgramCacheKey = () => 'basket'
+  return m
+}
 const made = {
   // A disc golf basket: pole, chains, band and tray.
   basket() {
@@ -86,10 +116,7 @@ const made = {
         geometry: join(metal),
         material: new T.MeshStandardMaterial({ color: 0xcfd8df, metalness: 0.9, roughness: 0.28 }),
       },
-      {
-        geometry: join(gold),
-        material: new T.MeshStandardMaterial({ color: 0xffbe0b, roughness: 0.42, side: T.DoubleSide }),
-      },
+      { geometry: join(gold), material: painted() },
     ]
   },
   // A barrel wave curling over the whole road. You fly through the tube.

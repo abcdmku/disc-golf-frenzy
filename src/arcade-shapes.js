@@ -1,29 +1,33 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { follow } from './arcade-bend.js'
+import { CRAFT, SHARED } from './arcade-craft.js'
 
-// Everything you hit or collect is a toy: fat, glossy, two or three flat
-// colours and a dark ink edge, so it reads at a glance against scanned lands.
+// Everything you hit or collect is a toy: fat, glossy, bright and drawn with a
+// dark ink edge, so it reads at a glance against the scanned lands. The fine
+// work on top is in arcade-craft.js.
 const { sin, cos, PI, abs, floor, min, max, sqrt } = Math
 const TAU = PI * 2
 const V = T.Vector3
 const ease = (a, b, x) => T.MathUtils.smoothstep(x, a, b)
 
-// Shapes collect points with a colour each. `paint` is how far the copy's own
-// colour replaces white there, so one hoop mesh can wear any land's accent.
+// Shapes collect points with a colour and a `spot` each: where on the toy this
+// is, in whatever units its craft uses.
 function shape() {
   const position = [],
     tone = [],
+    spots = [],
     index = []
   const c = new T.Color()
   return {
     get count() {
       return position.length / 3
     },
-    put(x, y, z, color, shade = 1, paint = 0) {
+    put(x, y, z, color, shade = 1, spot = [0, 0, 0]) {
       c.set(color).multiplyScalar(shade)
       position.push(x, y, z)
-      tone.push(c.r, c.g, c.b, paint)
+      tone.push(c.r, c.g, c.b)
+      spots.push(...spot)
     },
     // Join a grid of points, `across` wide, starting at `from`.
     grid(from, rows, across) {
@@ -37,8 +41,9 @@ function shape() {
     done() {
       const g = new T.BufferGeometry()
       g.setAttribute('position', new T.Float32BufferAttribute(position, 3))
-      g.setAttribute('tone', new T.Float32BufferAttribute(tone, 4))
-      g.setIndex(index)
+      g.setAttribute('tone', new T.Float32BufferAttribute(tone, 3))
+      g.setAttribute('spot0', new T.Float32BufferAttribute(spots, 3))
+      if (index.length) g.setIndex(index)
       g.computeVertexNormals()
       return g
     },
@@ -66,46 +71,46 @@ function soften(g, name = 'normal') {
   return g
 }
 const finish = (g) => soften(soften(g), 'swell')
-function colored(g, color, paint = 0) {
+function colored(g, color) {
   const c = new T.Color(color)
-  const tone = new Float32Array(g.attributes.position.count * 4)
-  for (let i = 0; i < tone.length; i += 4) tone.set([c.r, c.g, c.b, paint], i)
-  g.setAttribute('tone', new T.BufferAttribute(tone, 4))
+  const tone = new Float32Array(g.attributes.position.count * 3)
+  for (let i = 0; i < tone.length; i += 3) c.toArray(tone, i)
+  g.setAttribute('tone', new T.BufferAttribute(tone, 3))
   g.deleteAttribute('uv')
   return g.index ? g.toNonIndexed() : g
 }
 
-// An inflated ring around a hole of radius 1, facing you. Cushions come in
-// pairs, and `split` is the first one's share of the pair.
+// An inflated ring around a hole of radius 1, facing you. Cushions alternate
+// with collars, which stand a little proud. `split` is the cushion's share.
 export function cushion({
   pairs = 8,
-  split = 0.76,
+  split = 0.75,
   fat = 0.16,
   around = 144,
   over = 20,
-  colors = null,
+  collars = true,
 } = {}) {
   const s = shape()
   for (let i = 0; i <= around; i++) {
     const a = (i / around) * TAU
     const t = ((i / around) * pairs) % 1
-    const odd = t < split ? 0 : 1
-    const size = odd ? 1 - split : split
-    const along = (t - (odd ? split : 0)) / size
-    // 0 at a seam, rising to 1 a short, fixed way into either cushion.
-    const near = min(1, (min(along, 1 - along) * size) / 0.1)
-    const puff = 0.8 + 0.2 * sqrt(1 - (1 - near) ** 2)
-    const shade = 0.5 + 0.5 * ease(0, 0.5, near)
+    const second = t >= split
+    const size = second ? 1 - split : split
+    const along = (t - (second ? split : 0)) / size
+    // 0 at a seam, rising to 1 a short, fixed way in.
+    const near = min(1, (min(along, 1 - along) * size) / (second && collars ? 0.045 : 0.1))
+    const top = second && collars ? 1.1 : 1
+    const puff = 0.8 + (top - 0.8) * sqrt(1 - (1 - near) ** 2)
     for (let k = 0; k <= over; k++) {
       const b = (k / over) * TAU
-      const r = 1.03 + fat + fat * puff * cos(b)
+      const r = 1.03 + fat + fat * puff * cos(b) * (cos(b) < 0 ? min(1, 1 / top) : 1)
       s.put(
         cos(a) * r,
         sin(a) * r,
         fat * puff * 1.12 * sin(b),
-        colors ? colors[odd] : 0xffffff,
-        shade,
-        colors || odd ? 0 : 1,
+        0xffffff,
+        0.62 + 0.38 * ease(0, 0.6, near),
+        [(i / around) * pairs, k / over, 0],
       )
     }
   }
@@ -115,23 +120,18 @@ export function cushion({
 
 // A fat ring with a taut, domed middle painted like a target.
 export function bouncer({ around = 96, over = 16 } = {}) {
-  const ring = cushion({ pairs: 5, split: 0.5, fat: 0.2, around, over, colors: [0xff3357, 0xfff6e4] })
+  const ring = cushion({ pairs: 5, split: 0.5, fat: 0.2, around, over, collars: false })
   ring
     .scale(0.72, 0.72, 0.95)
     .rotateX(-PI / 2)
     .translate(0, 0.2, 0)
   const s = shape()
-  const rings = 22
+  const rings = 16
   for (let j = 0; j <= rings; j++)
     for (let i = 0; i <= around; i++) {
       const r = (j / rings) * 0.78,
         a = (i / around) * TAU
-      const edge = (at) => ease(at - 0.012, at + 0.012, r)
-      const color = new T.Color(0xffd22e)
-        .lerp(new T.Color(0x1a63ff), edge(0.2))
-        .lerp(new T.Color(0xfff6e4), edge(0.4))
-        .lerp(new T.Color(0x1a63ff), edge(0.52))
-      s.put(cos(a) * r, 0.24 + 0.13 * (1 - (r / 0.78) ** 2), sin(a) * r, color)
+      s.put(cos(a) * r, 0.24 + 0.13 * (1 - (r / 0.78) ** 2), sin(a) * r, 0xffffff, 1, [0, 0, 1])
     }
   s.grid(0, rings, around)
   return finish(mergeGeometries([ring, s.done()].map(plain)))
@@ -139,7 +139,7 @@ export function bouncer({ around = 96, over = 16 } = {}) {
 function plain(g) {
   const out = g.index ? g.toNonIndexed() : g
   for (const name of Object.keys(out.attributes))
-    if (!['position', 'normal', 'tone'].includes(name)) out.deleteAttribute(name)
+    if (!['position', 'normal', 'tone', 'spot0'].includes(name)) out.deleteAttribute(name)
   return out
 }
 
@@ -238,33 +238,37 @@ export function token(round = 48) {
     bevelSegments: 3,
   }).translate(0, 0, -0.17)
   // Keep the coin's edges crisp and let only the ink use softened normals.
-  return soften(mergeGeometries([plain(body), plain(colored(raised, 0xfffbe0))]), 'swell')
+  return soften(mergeGeometries([body, colored(raised, 0xfffbe0)].map(plain)), 'swell')
 }
 
 // A big cut stone, each facet its own flat shade.
 export function jewel() {
-  const N = 8
+  const N = 9
   const level = (r, y, turn = 0) =>
     Array.from({ length: N }, (_, i) => {
       const a = ((i + turn) / N) * TAU
       return [cos(a) * r, y, sin(a) * r]
     })
-  const top = level(0.58, 0.5),
-    belt = level(1, 0.12, 0.5),
+  const top = level(0.54, 0.52),
+    mid = level(0.84, 0.36, 0.5),
+    belt = level(1, 0.1),
+    low = level(0.62, -0.38, 0.5),
     tip = [0, -0.95, 0],
-    crown = [0, 0.5, 0]
+    crown = [0, 0.52, 0]
   const s = shape()
   const tri = (a, b, c, color) => [a, b, c].forEach((v) => s.put(...v, color))
   for (let i = 0; i < N; i++) {
     const j = (i + 1) % N
-    tri(crown, top[j], top[i], 0xffd6ff)
-    tri(top[i], top[j], belt[i], i % 2 ? 0xd98bff : 0xefb2ff)
-    tri(belt[i], top[j], belt[j], i % 2 ? 0xb04dff : 0xc46bff)
-    tri(belt[i], belt[j], tip, i % 2 ? 0x7a1ff0 : 0x9b3bff)
+    tri(crown, top[j], top[i], 0xffd9ff)
+    tri(top[i], top[j], mid[i], i % 2 ? 0xe3a0ff : 0xf3bdff)
+    tri(mid[i], top[j], mid[j], i % 2 ? 0xc874ff : 0xd68aff)
+    tri(mid[i], belt[j], belt[i], i % 2 ? 0xa44bff : 0xb25cff)
+    tri(mid[i], mid[j], belt[j], i % 2 ? 0xbb68ff : 0xa853ff)
+    tri(belt[i], belt[j], low[i], i % 2 ? 0x8b2dfa : 0x7a1ff0)
+    tri(low[i], belt[j], low[j], i % 2 ? 0x6a14de : 0x8124f2)
+    tri(low[i], low[j], tip, i % 2 ? 0x5c0cc9 : 0x9336ff)
   }
-  const g = s.done()
-  g.setIndex([...Array(s.count).keys()])
-  const flat = g.toNonIndexed()
+  const flat = s.done()
   flat.computeVertexNormals()
   return soften(flat, 'swell')
 }
@@ -283,7 +287,7 @@ export function swoosh(steps = 48, sides = 10) {
       for (let q = 0; q <= sides; q++) {
         const b = (q / sides) * TAU
         const r = 0.98 + wide * 0.4 * cos(b)
-        s.put(cos(a) * r, sin(a) * r, 1.15 - t * 2.3 + wide * sin(b), color)
+        s.put(cos(a) * r, sin(a) * r, 1.15 - t * 2.3 + wide * sin(b), color, 1, [t, q / sides, 0])
       }
     }
     s.grid(from, steps, sides)
@@ -292,9 +296,14 @@ export function swoosh(steps = 48, sides = 10) {
 }
 
 // Glossy toy plastic. Shaded sides stay bright and the silhouette catches a
-// rim of light. `lift` adds brightness of its own, and `seams` lights the gaps
-// between a popper's pillows.
-export function toy(extra = {}, { lift = 0.14, seams = false } = {}) {
+// rim of light. `lift` adds brightness of its own. `craft` is the shader work
+// drawn on top, `colors` the main and trim colours it uses, and `lands` lets
+// every copy carry its own land's print and accent.
+export const toyTime = { value: 0 }
+export function toy(
+  extra = {},
+  { lift = 0.14, craft = '', colors = [0xffffff, 0xfff6e4], lands = false } = {},
+) {
   const m = new T.MeshPhysicalMaterial({
     roughness: 0.3,
     clearcoat: 0.7,
@@ -303,38 +312,64 @@ export function toy(extra = {}, { lift = 0.14, seams = false } = {}) {
     side: T.DoubleSide,
     ...extra,
   })
+  const own = {
+    toyTime,
+    mainColor: { value: new T.Color(colors[0]) },
+    toyTrim: { value: new T.Color(colors[1]) },
+  }
+  const gives = 'varying vec3 toyColor, toyAt, toyMain, spot; varying float toyLand;'
   m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, own)
     s.vertexShader =
-      'attribute vec4 tone; varying vec3 toyColor, toyAt;\n' +
+      `attribute vec3 tone; ${craft ? 'attribute vec3 spot0;' : ''} ${lands ? 'attribute float land;' : ''} uniform vec3 mainColor; ${gives}\n` +
       s.vertexShader.replace(
         '#include <color_vertex>',
         `#include <color_vertex>
-        toyColor = tone.rgb; toyAt = position;
+        toyColor = tone; toyAt = position; toyMain = mainColor;
+        spot = ${craft ? 'spot0' : 'vec3(0.)'}; toyLand = ${lands ? 'land' : '0.'};
         #ifdef USE_INSTANCING_COLOR
-          toyColor *= mix(vec3(1.), instanceColor, tone.a);
+          toyMain = instanceColor;
         #endif`,
       )
     s.fragmentShader =
-      'varying vec3 toyColor, toyAt;\n' +
+      `${gives} uniform vec3 toyTrim; ${craft ? SHARED : ''}\n` +
       s.fragmentShader
-        .replace('#include <color_fragment>', 'diffuseColor.rgb *= toyColor * .86;')
+        .replace(
+          '#include <color_fragment>',
+          `vec3 skin = toyColor, lamp = vec3(0.); float bulge = 0., sheen = roughness, metal = 0.;
+          ${craft}
+          diffuseColor.rgb *= skin * .9;`,
+        )
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sheen;')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
+        .replace(
+          '#include <normal_fragment_maps>',
+          craft
+            ? `{ // Tilt the light by the slope of the raised work.
+            vec3 vx = dFdx(-vViewPosition), vy = dFdy(-vViewPosition), r1 = cross(vy, normal), r2 = cross(normal, vx);
+            float det = dot(vx, r1); vec3 slope = sign(det) * (clamp(dFdx(bulge), -.06, .06) * r1 + clamp(dFdy(bulge), -.06, .06) * r2);
+            normal = normalize(abs(det) * normal - slope); }`
+            : '',
+        )
         .replace(
           '#include <emissivemap_fragment>',
           `float toward = abs(dot(normal, normalize(vViewPosition)));
-          totalEmissiveRadiance += diffuseColor.rgb * (${lift.toFixed(2)} + .6 * pow(1. - toward, 2.5));
-          ${
-            seams
-              ? `vec3 d = normalize(toyAt); float one = 0., two = 0.;
-          ${PANELS.map((v) => `{ float k = dot(d, vec3(${v.toArray().map((n) => n.toFixed(5))})); if (k > one) { two = one; one = k; } else two = max(two, k); }`).join('\n')}
-          float gap = smoothstep(.1, .045, one - two); diffuseColor.rgb *= 1. - gap;
-          totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(2.6, 1.35, .16), gap);`
-              : ''
-          }`,
+          totalEmissiveRadiance += diffuseColor.rgb * (${lift.toFixed(2)} + .6 * pow(1. - toward, 2.5)) + lamp;`,
         )
   }
-  m.customProgramCacheKey = () => 'toy' + lift + seams
+  m.customProgramCacheKey = () => ['toy', lift, lands, craft].join()
   return follow(m)
 }
+// Craft for the popper needs its twelve directions written out.
+export const ballCraft = CRAFT.ball(
+  PANELS.map(
+    (v) =>
+      `{ vec3 w = vec3(${v
+        .toArray()
+        .map((n) => n.toFixed(5))
+        .join()}); float k = dot(d, w); if (k > one) { two = one; one = k; c = w; } else two = max(two, k); }`,
+  ).join('\n'),
+)
 
 // The dark edge: the same shape again, slightly swollen and inside out. It
 // thickens with distance so far items keep their outline.

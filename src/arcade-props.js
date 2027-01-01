@@ -1,9 +1,11 @@
 import * as T from 'three'
 import { bend, bendGLSL, follow } from './arcade-bend.js'
+import { CRAFT } from './arcade-craft.js'
 import { LOOKS } from './arcade-lands.js'
 import { SPAN, landAt } from './arcade-journey.js'
 import {
   PANELS,
+  ballCraft,
   band,
   bouncer,
   cushion,
@@ -13,6 +15,7 @@ import {
   swoosh,
   token,
   toy,
+  toyTime,
 } from './arcade-shapes.js'
 
 // Everything the disc can hit, and the wormhole.
@@ -60,14 +63,23 @@ export function createProps(scene, settings) {
   const gloss = toy()
   const edge = ink()
   const light = follow(new T.MeshBasicMaterial())
-  const around = low ? 72 : 128
+  const around = low ? 64 : 160
   const over = low ? 9 : 16
 
   // The opening is exactly the scoring radius. The bright band lines it.
-  const hoop = pool(cushion({ around, over }), gloss, 14, { colored: true, edge })
-  const lining = pool(band(0.985, 0.05, 0.16, around), light, 14, { colored: true, shadow: false })
-  const coin = pool(token(low ? 24 : 48), toy({}, { lift: 0.55 }), 30, { edge })
-  const gem = pool(jewel(), toy({ roughness: 0.12, flatShading: true }, { lift: 0.4 }), 3, { edge })
+  const HOOPS = 14
+  const ring = { pairs: 8, split: 0.75, fat: 0.16 }
+  const tube = cushion({ ...ring, around, over })
+  const prints = new T.InstancedBufferAttribute(new Float32Array(HOOPS), 1)
+  tube.setAttribute('land', prints)
+  const hoop = pool(tube, toy({}, { lift: 0.24, craft: CRAFT.ring(ring), lands: true }), HOOPS, {
+    colored: true,
+    edge,
+  })
+  const lining = pool(band(0.985, 0.05, 0.16, around), light, HOOPS, { colored: true, shadow: false })
+  const coin = pool(token(low ? 24 : 48), toy({}, { lift: 0.62, craft: CRAFT.coin }), 30, { edge })
+  const cut = toy({ roughness: 0.12, flatShading: true }, { lift: 0.4, craft: CRAFT.gem })
+  const gem = pool(jewel(), cut, 3, { edge })
   const beam = pool(
     new T.CylinderGeometry(0.09, 0.09, 1, 10, 1, true),
     follow(
@@ -76,25 +88,35 @@ export function createProps(scene, settings) {
     3,
     { shadow: false },
   )
-  const pad = pool(bouncer({ around: low ? 48 : 96, over: low ? 8 : 16 }), gloss, 12, { edge })
-  const bomb = pool(popper(low ? 9 : 20), toy({}, { seams: true }), 9, { edge })
+  const bouncy = toy(
+    {},
+    {
+      lift: 0.22,
+      craft: CRAFT.ring({ pairs: 5, split: 0.5, fat: 0.2, collars: false, land: 12 }) + CRAFT.mat,
+      colors: [0xff3357, 0xfff6e4],
+    },
+  )
+  const pad = pool(bouncer({ around: low ? 50 : 100, over: low ? 8 : 16 }), bouncy, 12, { edge })
+  const bomb = pool(popper(low ? 9 : 20), toy({}, { lift: 0.24, craft: ballCraft }), 9, { edge })
   const pillow = pool(popper(low ? 6 : 12, 0), gloss, 4 * PIECES, { shadow: false, edge })
   const heart = pool(new T.SphereGeometry(1, low ? 16 : 32, low ? 10 : 20), light, 9, {
     colored: true,
     shadow: false,
   })
-  const rush = pool(swoosh(low ? 24 : 52, low ? 6 : 10), gloss, 12, { edge })
+  const rush = pool(swoosh(low ? 24 : 52, low ? 8 : 12), toy({}, { craft: CRAFT.swoosh }), 12, { edge })
 
   // Wormhole: a big violet ring spins out of nothing and locks round a swirl.
   const gate = new T.Group()
   gate.visible = false
   root.add(gate)
   const violet = follow(new T.MeshBasicMaterial({ color: new T.Color(0xa44dff).multiplyScalar(2.2) }))
-  const frame = cushion({ pairs: 8, split: 0.5, fat: 0.13, around, over, colors: [0x7b2bff, 0xff4fc3] })
+  const wheel = { pairs: 10, split: 0.75, fat: 0.13 }
+  const frame = cushion({ ...wheel, around: low ? 80 : 160, over })
+  const portal = toy({}, { craft: CRAFT.ring({ ...wheel, land: 9 }), colors: [0x7b2bff, 0xff7fd8] })
   const hoops = [
     new T.Mesh(band(4.62, 0.12, 0.34, around), violet),
     new T.Mesh(band(6.25, 0.16, 0.3, around), violet),
-    new T.Mesh(frame, gloss),
+    new T.Mesh(frame, portal),
     new T.Mesh(frame, edge),
   ]
   for (const m of hoops.slice(2)) m.userData.wide = 4.7
@@ -169,7 +191,8 @@ export function createProps(scene, settings) {
         // Every hoop wears its own land's colours, one per row.
         const accents = LOOKS[landAt(run.depth + (ahead * run.rate) / SPAN)].hoops
         pose.rotation.z = time * 0.25 * (o.id % 2 ? 1 : -1)
-        stamp(hoop, other.setHex(accents[(o.row ?? 0) % 2]).offsetHSL(0, 0.12, -0.05))
+        prints.setX(hoop.count, landAt(run.depth + (ahead * run.rate) / SPAN))
+        stamp(hoop, other.setHex(accents[(o.row ?? 0) % 2]).offsetHSL(0, 0.15, -0.01))
         // The next hoop is the brightest thing on the track.
         stamp(lining, other.setHex(0xfffbe8), aim ? 1.9 + 0.35 * sin(time * 7) : 1)
       } else if (o.type === 'coin') {
@@ -224,6 +247,8 @@ export function createProps(scene, settings) {
         stamp(rush)
       }
     }
+    prints.needsUpdate = true
+    toyTime.value = time
     for (const p of pools) {
       p.visible = p.count > 0
       const { line } = p.userData
