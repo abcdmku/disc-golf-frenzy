@@ -2,7 +2,7 @@ import * as T from 'three'
 import { bend, bendGLSL, follow } from './arcade-bend.js'
 import { CRAFT } from './arcade-craft.js'
 import { LOOKS } from './arcade-lands.js'
-import { SPAN, landAt } from './arcade-journey.js'
+import { END, SPAN, landAt } from './arcade-journey.js'
 import {
   PANELS,
   ballCraft,
@@ -33,7 +33,8 @@ export function createProps(scene, settings) {
   const pools = []
   const pose = new T.Object3D()
   const tint = new T.Color(),
-    other = new T.Color()
+    other = new T.Color(),
+    white = new T.Color(0xffffff)
   function pool(geometry, material, size, { colored = false, shadow = true, edge = null } = {}) {
     const mesh = new T.InstancedMesh(geometry, material, size)
     mesh.count = 0
@@ -76,6 +77,26 @@ export function createProps(scene, settings) {
     colored: true,
     edge,
   })
+  // A starburst of the hoop's own colour standing behind it.
+  const halo = pool(
+    new T.PlaneGeometry(5.2, 5.2),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      uniforms: { time: toyTime, bendCurve: bend.curve, bendFrom: bend.from },
+      vertexShader: `varying vec2 p; varying vec3 tint; ${bendGLSL}
+        void main() { p = position.xy; tint = instanceColor; gl_Position = projectionMatrix * viewMatrix * vec4(bent((modelMatrix * instanceMatrix * vec4(position, 1.)).xyz), 1.); }`,
+      fragmentShader: `varying vec2 p; varying vec3 tint; uniform float time;
+        void main() {
+          float r = length(p), a = atan(p.y, p.x) / 6.28318; if (r < 1. || r > 2.6) discard;
+          float ray = .35 + .65 * pow(.5 + .5 * cos(6.28318 * (a * 12. + time * .35)), 2.);
+          gl_FragColor = vec4(tint * ray * smoothstep(1.02, 1.35, r) * exp(-max(0., r - 1.3) * 2.6) * smoothstep(2.6, 1.9, r) * .5, 1.);
+        }`,
+    }),
+    HOOPS,
+    { colored: true, shadow: false },
+  )
   const lining = pool(band(0.985, 0.05, 0.16, around), light, HOOPS, { colored: true, shadow: false })
   const coin = pool(token(low ? 24 : 48), toy({}, { lift: 0.62, craft: CRAFT.coin }), 30, { edge })
   const cut = toy({ roughness: 0.12, flatShading: true }, { lift: 0.4, craft: CRAFT.gem })
@@ -158,7 +179,7 @@ export function createProps(scene, settings) {
   const spin = new T.Quaternion(),
     burst = new T.Vector3(),
     up = new T.Vector3()
-  function update({ run, objects = run.objects, clock }) {
+  function update({ run, objects = run.objects, clock, surge }) {
     const still = settings.reduced
     const time = still ? 0 : clock
     for (const p of pools) p.count = 0
@@ -189,12 +210,23 @@ export function createProps(scene, settings) {
         const aim = !o.hit && first
         if (!o.hit) first = false
         // Every hoop wears its own land's colours, one per row.
-        const accents = LOOKS[landAt(run.depth + (ahead * run.rate) / SPAN)].hoops
+        const land = landAt(run.depth + (ahead * run.rate) / SPAN)
+        const accents = LOOKS[land].hoops
+        // The last land is meant to be dark.
+        const shine = land === END ? 0.3 : 1
         pose.rotation.z = time * 0.25 * (o.id % 2 ? 1 : -1)
-        prints.setX(hoop.count, landAt(run.depth + (ahead * run.rate) / SPAN))
-        stamp(hoop, other.setHex(accents[(o.row ?? 0) % 2]).offsetHSL(0, 0.15, -0.01))
+        prints.setX(hoop.count, land)
+        stamp(hoop, other.setHex(accents[(o.row ?? 0) % 2]).offsetHSL(0, 0.3, 0))
+        pose.position.z -= 0.3
+        stamp(
+          halo,
+          other.setHex(accents[(o.row ?? 0) % 2]),
+          shine * ((aim ? 1.3 : 0.8) + 0.7 * (surge ?? 0)),
+        )
+        pose.position.z += 0.3
         // The next hoop is the brightest thing on the track.
-        stamp(lining, other.setHex(0xfffbe8), aim ? 1.9 + 0.35 * sin(time * 7) : 1)
+        other.setHex(accents[(o.row ?? 0) % 2]).lerp(white, 0.45)
+        stamp(lining, other, aim ? 2.7 + 0.35 * sin(time * 7) : 1.6)
       } else if (o.type === 'coin') {
         if (o.hit) continue
         pose.scale.setScalar(size * 1.05)

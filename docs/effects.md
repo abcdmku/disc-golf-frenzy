@@ -24,3 +24,7 @@ Low quality reduces particle density. Reduced effects keep a short central trail
 ## Wormhole tunnel
 
 [The tunnel](../src/arcade-warp-fx.js) is drawn in screen space over the paused track, entirely in shaders.
+
+## Colour and intensity
+
+[arcade-punch.js](../src/arcade-punch.js) grades the whole picture towards pure, bright colour. One number, `surge`, drives everything that reacts to play: it rises with speed, boosts and hoop chains, jumps on hits and fades again. It widens the view, stretches the edges of the picture, brightens the sunburst, road lights and hoop glows, and thickens the trail. Low quality keeps the colour, glows and trails but has no speed stretch. Reduced motion holds `surge` near zero.

@@ -42,7 +42,7 @@
 }
 .fr:after {
   content: '';
-  background: linear-gradient(#1c326f3b, transparent 23%, transparent 64%, #19083650);
+  background: linear-gradient(#1c326f24, transparent 16%, transparent 80%, #19083626);
   pointer-events: none;
 }
 .fr.fr-hot:after {

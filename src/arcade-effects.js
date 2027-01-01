@@ -72,7 +72,7 @@ function layer(name, geometry, config, order) {
 // World-aligned shockwaves, billboards, sparks and peripheral speed lines
 // use the same batch. Screen-space lines stay confined to the outer frame.
 function makeSprites() {
-  const capacity = 384
+  const capacity = 900
   const geometry = new T.InstancedBufferGeometry()
   geometry.setAttribute(
     'position',
@@ -373,7 +373,7 @@ export function createEffects(scene, settings) {
     const age = unit(t / life)
     const rise = 1 - (1 - age) ** 3
     const alpha = 1 - smoothstep(age, 0.19, 1)
-    const radius = coin ? 0.89 : boom ? 4.6 : ground ? 3.3 : 2.85
+    const radius = coin ? 1.2 : boom ? 7 : ground ? 5 : 5.6
     const r = 0.22 + radius * rise
     const color = palette[0]
     if (settings.reduced) {
@@ -411,14 +411,14 @@ export function createEffects(scene, settings) {
         )
       }
     }
-    const count = Math.round((coin ? 5 : flare ? 8 : boom ? 30 : type === 'hoop' ? 14 : 16) * density)
+    const count = Math.round((coin ? 8 : flare ? 20 : boom ? 56 : type === 'hoop' ? 50 : 40) * density)
     for (let i = 0; i < count; i++) {
       const a = (TAU * (i + random())) / count
       const c = cos(a),
         s = sin(a)
       const u = unit(age * (0.81 + random() * 0.64))
       const d = radius * (1 - (1 - u) ** 2) * (0.49 + 0.94 * random())
-      const h = coin ? 0.04 : boom ? 0.12 : 0.09
+      const h = coin ? 0.065 : boom ? 0.22 : 0.16
       const size = h * (0.65 + 1.3 * random())
       const drift = coin ? 0.69 : 0.36 + random() * 0.54
       const px = x + c * d + (run.x - x) * drift
@@ -449,14 +449,14 @@ export function createEffects(scene, settings) {
     if (settings.reduced || run.done) return
     const power = unit((run.vz - 25) * 0.022 + heat * 0.68)
     if (power < 0.04) return
-    const count = Math.round(40 * density)
+    const count = Math.round(64 * density)
     for (let i = 0; i < count; i++) {
       const a = i * 2.3999632
       const t = (now * (1.53 + power + 0.4 * sin(i)) + i * 0.3561) % 1
       const c = cos(a),
         s = sin(a)
       const radial = (0.57 + 0.16 * sin(i * 7) + t * 0.88) / Math.max(Math.abs(c), Math.abs(s))
-      const w = (0.0026 + 0.0069 * power) * (0.75 + 0.38 * cos(i))
+      const w = (0.0036 + 0.0095 * power) * (0.75 + 0.38 * cos(i))
       draw(
         RAY,
         radial * c,
@@ -465,7 +465,7 @@ export function createEffects(scene, settings) {
         w,
         (0.075 + 0.19 * power) * t,
         a - PI / 2,
-        run.gate ? (i % 2 ? blue : coral) : i % 4 ? white : gold,
+        run.gate ? (i % 2 ? blue : coral) : [white, gold, 0xff4d9a, 0x40e8ff][i % 4],
         power * sin(t * PI) * 0.86,
         2,
       )
@@ -473,7 +473,7 @@ export function createEffects(scene, settings) {
   }
 
   function wake(frame) {
-    const { run: r, skin } = frame
+    const { run: r, skin, surge = 0 } = frame
     const color = skins[skin] ?? skins.basic
     const fever = r.combo >= 3
     const warp = !!r.gate
@@ -492,7 +492,7 @@ export function createEffects(scene, settings) {
     if (length < 2 || !flying) return
     // A bought trail replaces the ribbons.
     const plain = settings.reduced || (frame.flair?.trail ?? 'ribbon') === 'ribbon'
-    const max = settings.reduced ? 2.7 : 4.65 + 1.65 * heat + 0.9 * Number(fever)
+    const max = settings.reduced ? 2.7 : 7 + 3 * heat + 2 * Number(fever)
     for (let strand = -1; plain && strand <= 1; strand++) {
       if (settings.reduced && strand) continue
       const gem = !strand
@@ -501,15 +501,18 @@ export function createEffects(scene, settings) {
         if (i) dist += past[i - 1].distanceTo(past[i])
         const u = unit(dist / max)
         const wave = settings.reduced ? 0 : 0.23 * sin(dist * 1.37 - now * 10.8)
-        const radius = gem ? 0.3 : 0.085
+        const radius = settings.reduced ? (gem ? 0.3 : 0.085) : (gem ? 0.5 : 0.17) * (1 + 0.35 * surge)
         const w = radius * (1 - u * 0.8) * (1 + heat * 0.25)
         const pivot = strand * (0.49 + 0.48 * u + wave * u) + wave * u * 0.51
         point.copy(past[i])
         point.x += pivot
         point.y += 0.085 * strand - 0.085 + u * wave
         span.set(w, w * (0.3 * strand + wave * u), 0)
-        if ((fever || warp) && !settings.reduced)
-          tint.setHSL((now * 0.6 + u * 0.5 + strand * 0.22 + 1) % 1, 0.97, 0.62)
+        // A rainbow, hotter the wilder it gets.
+        if (!settings.reduced)
+          tint
+            .setHSL((now * 0.6 + u * 0.5 + strand * 0.22 + 1) % 1, 1, 0.6)
+            .multiplyScalar(1.15 + 0.6 * surge)
         else if (r.diving) tint.setHex(gem ? coral : gold)
         else if (burn) tint.setHex(gem ? gold : strand === 1 ? coral : 0xff6b0a)
         else tint.setHex(color[strand + 1])
@@ -518,7 +521,7 @@ export function createEffects(scene, settings) {
           point,
           span,
           tint,
-          flying * (1 - u * u) * (gem ? 0.42 : 0.7) * (settings.reduced ? 0.51 : 1),
+          flying * (1 - u * u) * (settings.reduced ? (gem ? 0.21 : 0.36) : gem ? 0.72 : 0.95),
         )
         if (i % 9 === 2 && !gem && !settings.reduced && density > 0.5) {
           const size = 0.066 + 0.074 * heat

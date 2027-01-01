@@ -2,14 +2,13 @@ import * as T from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { PunchPass } from './arcade-punch.js'
 import { ShadePass } from './arcade-shade.js'
 
 export function createStage(canvas, context, settings) {
   const low = settings.quality === 'low'
   const gpu = new T.WebGLRenderer({ canvas, context })
-  gpu.toneMapping = T.NeutralToneMapping
-  gpu.toneMappingExposure = 1.02
+  gpu.toneMapping = T.CustomToneMapping // see arcade-punch.js
   gpu.info.autoReset = false
   const scene = new T.Scene()
   scene.background = new T.Color(0x80deff)
@@ -25,7 +24,7 @@ export function createStage(canvas, context, settings) {
   sun.shadow.intensity = 0.72
   scene.add(sun, sun.target)
 
-  let composer, render, bloom, shade
+  let composer, render, bloom, shade, punch
   if (!low) {
     composer = new EffectComposer(
       gpu,
@@ -36,12 +35,13 @@ export function createStage(canvas, context, settings) {
       }),
     )
     render = new RenderPass(scene, null)
-    bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.34, 0.45, 1.08)
+    bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.3, 0.55, 0.95)
     shade = new ShadePass()
     composer.addPass(render)
     composer.addPass(shade)
     composer.addPass(bloom)
-    composer.addPass(new OutputPass())
+    punch = new PunchPass()
+    composer.addPass(punch)
   }
   // New models wait here while their pictures upload and shaders compile, a
   // little each frame, so nothing stalls when they join a throw.
@@ -109,11 +109,12 @@ export function createStage(canvas, context, settings) {
         o.frustumCulled = culled
       }
     },
-    render(camera) {
+    render(camera, surge = 0) {
       gpu.info.reset()
       usher(camera)
       if (!composer) return gpu.render(scene, camera)
       render.camera = shade.camera = camera
+      punch.surge = surge
       composer.render()
     },
     dispose() {
@@ -121,6 +122,7 @@ export function createStage(canvas, context, settings) {
       sun.shadow.dispose()
       bloom?.dispose()
       shade?.dispose()
+      punch?.dispose()
       composer?.dispose()
       gpu.dispose()
     },

@@ -105,7 +105,19 @@ export const PLACES = [
     { model: 'tree_stump_01', dress: 'mossy', n: 0.15, x: [20, 32], s: [4, 6], sink: 0.08 },
   ],
   [
-    { model: 'giant', dress: 'mossy', n: 1.5, x: [25, 78], s: [0.8, 1.35], tall: [1.6, 2.2] },
+    { model: 'giant', dress: 'mossy', n: 1.5, x: [25, 78], s: [0.8, 1.35], tall: [1.35, 1.8] },
+    // Crowns for the giants, far overhead.
+    {
+      model: 'ash',
+      dress: 'mossy',
+      leaf: 'leaf',
+      only: true,
+      n: 2.6,
+      x: [16, 92],
+      s: [46, 70],
+      y: [34, 66],
+      tint: [0xa9d98a, 0xffffc0],
+    },
     {
       model: 'oak',
       dress: 'mossy',

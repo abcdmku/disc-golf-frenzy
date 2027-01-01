@@ -27,7 +27,7 @@ export const LOOKS = [
     ground: ['moss', 6.5, 'moss', 8],
     path: ['deck', 7],
     kerb: ['bark', 2.6, 0.34, 1.15],
-    sky: [0x4f9a86, 0xb4d99c, 0xd9efb0],
+    sky: [0x3f9fb0, 0x9fdcb4, 0xe9f4d0],
     sun: 0xfff3b0,
     light: 0xffeeb8,
     power: 2.5,

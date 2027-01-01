@@ -77,7 +77,13 @@ function prepare(shot) {
 // Only the modules a shot needs are bundled, so one broken file never blocks
 // work on the others. tools/look.mjs passes them in.
 export const look = (factories, createArcadeRenderer) => async (shot) => {
-  const settings = { ...save.settings, quality: shot.low ? 'low' : 'high', camera: 1, particles: 1 }
+  const settings = {
+    ...save.settings,
+    quality: shot.low ? 'low' : 'high',
+    reduced: !!shot.reduced,
+    camera: 1,
+    particles: 1,
+  }
   const frame = prepare(shot)
   const began = performance.now()
   if (!shot.bench) {

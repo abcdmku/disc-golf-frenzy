@@ -27,6 +27,18 @@ const impulse = {
   dive: 0.22,
 }
 
+// How hard each event hits the picture: colour, glow, blur and a wider view.
+const punches = {
+  hoop: 0.55,
+  coin: 0.06,
+  gem: 1,
+  bomb: 1,
+  charge: 1,
+  rocket: 0.8,
+  rockets: 0.8,
+  gate: 1,
+}
+
 // The chase rig looks over the disc. Decouple vertical travel from pitch
 // so a sudden rebound never aims the camera straight up into empty sky.
 function createLens(settings) {
@@ -44,7 +56,9 @@ function createLens(settings) {
     roll = 0,
     drift = 0,
     energy = 0,
-    settle = 0
+    settle = 0,
+    kick = 0,
+    surge = 0
   function update(frame) {
     const { run: r, dt, angle, aim, phase, clock } = frame
     const aspect = camera.aspect
@@ -55,7 +69,7 @@ function createLens(settings) {
     if (previous !== r) {
       previous = r
       read = 0
-      lead = rise = roll = drift = energy = settle = 0
+      lead = rise = roll = drift = energy = settle = kick = surge = 0
       jolt = phase === 'flight' ? 0.3 : 0
     }
     const ready = phase === 'ready' || phase === 'charging'
@@ -95,16 +109,25 @@ function createLens(settings) {
       camera.rotateZ(roll * chase * strength)
       camera.fov = lerp(
         launchFov,
-        58 + phone * 12 + (speed * 7 + energy * 7) * strength - stopped * 6,
+        60 + phone * 12 + (speed * 8 + energy * 9 + kick * 4) * strength - stopped * 6,
         chase,
       )
-      while (read < r.events.length) jolt = Math.max(jolt, impulse[r.events[read++].type] || 0)
+      while (read < r.events.length) {
+        const { type } = r.events[read++]
+        jolt = Math.max(jolt, impulse[type] || 0)
+        kick = Math.max(kick, punches[type] ?? (impulse[type] || 0))
+      }
+      kick *= Math.exp(-3.4 * dt)
+      // Cruising is lively, boosting and chains are wild, hits go over the top.
+      const wild = r.done ? 0 : speed * 0.22 + energy * 0.55 + Math.min(r.combo, 6) * 0.05
+      surge = damp(surge, wild, 5, dt)
       if (!reduced && jolt > 0.015) {
         shake.set(0.092 * sin(clock * 98), 0.088 * sin(clock * 131), 0.06 * cos(clock * 105))
         camera.position.addScaledVector(shake, jolt)
         jolt *= Math.exp(-10 * dt)
       }
     }
+    frame.surge = (ready ? 0 : clamp(surge + kick * 0.5, 0, 1)) * (reduced ? 0.15 : 1)
     // Look-dev and store renders can frame their own shot around the rider.
     if (frame.shot) {
       const { from, at, fov } = frame.shot
@@ -277,7 +300,7 @@ export function createArcadeRenderer(canvas, settings) {
     for (const layer of layers) layer.update(frame)
     rider.follow(frame)
     if (ready) prepare()
-    stage.render(camera)
+    stage.render(camera, settings.reduced || r.warp ? 0 : frame.surge)
     // Show the world once it's dressed, or after a few seconds regardless.
     if (!shown && (world.settled(landAt(r.depth)) || performance.now() - born > 6000)) {
       shown = true
