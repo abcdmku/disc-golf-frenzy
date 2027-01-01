@@ -104,8 +104,9 @@ function makeSprites() {
       uniform vec4 riderView;
       varying vec2 p,fromRider;
       varying vec4 paint;
-      varying float kind;
+      varying float kind,above;
       void main(){
+        above=9.;
         paint=tint;
         kind=anchor.w;
         p=position.xy;
@@ -124,7 +125,10 @@ function makeSprites() {
         }
         vec4 v=center;
         if(scaleSpin.w>.5) v+=viewMatrix*vec4(d.x,0.,d.y,0.);
-        else v.xy+=d;
+        else {
+          v.xy+=d;
+          above=anchor.y+dot(viewMatrix[1].xy,d);
+        }
         // Prevent a shockwave overtaking the camera from washing out the view.
         paint.a*=smoothstep(1.5,4.7,-center.z);
         gl_Position=projectionMatrix*v;
@@ -134,7 +138,7 @@ function makeSprites() {
       uniform sampler2D stamps;
       varying vec2 p,fromRider;
       varying vec4 paint;
-      varying float kind;
+      varying float kind,above;
       float fill(float dist){
         float px=max(fwidth(dist)*.7,.009);
         return 1.-smoothstep(-px,px,dist);
@@ -185,6 +189,8 @@ function makeSprites() {
         }
         // Keep the rider readable even when flying through a large detonation.
         color.a*=.08+.92*smoothstep(.37,1.1,length(fromRider));
+        // Upright glows melt into the ground instead of being sliced by it.
+        color.a*=smoothstep(.05,1.5,above);
         gl_FragColor=color;
         #include <colorspace_fragment>
       }`,

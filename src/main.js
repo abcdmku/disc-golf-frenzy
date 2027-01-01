@@ -69,7 +69,29 @@ import('./arcade.js')
     root.innerHTML =
       '<div class="loading"><span>This game needs WebGL 2. Try an up-to-date browser with graphics acceleration on.</span></div>'
   })
-if (import.meta.env.PROD && 'serviceWorker' in navigator)
-  navigator.serviceWorker
-    .register('./sw.js')
+// Keep the game saved for offline play. When a newer version has been saved,
+// switch to it between throws, never during one.
+function keepFresh() {
+  const { serviceWorker } = navigator
+  const returning = !!serviceWorker.controller
+  let pressed = false
+  addEventListener('pointerdown', () => (pressed = true), true)
+  for (const type of ['pointerup', 'pointercancel'])
+    addEventListener(type, () => (pressed = false), true)
+  serviceWorker.addEventListener('controllerchange', () => {
+    if (!returning) return
+    setInterval(() => {
+      const idle = root.querySelector('.fr')?.dataset.phase === 'ready'
+      if (idle && !pressed && !dialog.open) location.reload()
+    }, 400)
+  })
+  serviceWorker
+    .register('./sw.js', { updateViaCache: 'none' })
+    .then((worker) =>
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) worker.update().catch(() => {})
+      }),
+    )
     .catch(() => toast('Offline play is unavailable in this browser.'))
+}
+if (import.meta.env.PROD && 'serviceWorker' in navigator) keepFresh()

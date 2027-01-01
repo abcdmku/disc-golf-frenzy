@@ -53,7 +53,11 @@ function prepare(shot) {
   }
   if (shot.powers) Object.assign(run, { powers: shot.powers, uses: { ...shot.powers } })
   Object.assign(run, shot.run)
-  if (shot.event) run.events.push({ type: shot.event, time: run.time - (shot.since ?? 0.1) })
+  if (shot.event) {
+    const since = shot.since ?? 0.1
+    const { x, y, z, vz } = run
+    run.events.push({ type: shot.event, time: run.time - since, x, y, z: z - vz * since })
+  }
   return {
     run,
     objects: run.objects,

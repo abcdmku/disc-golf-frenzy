@@ -1,5 +1,5 @@
-// "files", "late" and "version" come from tools/offline.js. A waiting worker only
-// activates after existing tabs close, so it never breaks an ongoing round.
+// "files", "late" and "version" come from tools/offline.js. A new version takes
+// over as soon as it's saved. Open pages then reload themselves between throws.
 const scope = self.registration.scope
 const prefix = 'disc-golf-frenzy:' + scope + ':'
 const current = prefix + version
@@ -10,7 +10,8 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(current)
-      .then((cache) => cache.addAll(Array.from(urls, (url) => new Request(url, { cache: 'reload' })))),
+      .then((cache) => cache.addAll(Array.from(urls, (url) => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
   )
 })
 self.addEventListener('activate', (event) => {

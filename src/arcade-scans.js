@@ -18,6 +18,16 @@ export const scanTime = shared.time
 const DRESS = {
   plain: { keep: 1, lift: 1.15 },
   mossy: { grit: ['moss', 2.4], keep: 0.9, lift: 1.25, cap: 0x6f8f2c, from: [0.5, 0.95] },
+  // Clean pale stone with a bright grass cap.
+  stone: {
+    low: 0x4b5670,
+    mid: 0xa3afc2,
+    high: 0xf6f8fc,
+    keep: 0.12,
+    lift: 1.3,
+    cap: 0x7cc23c,
+    from: [0.45, 0.8],
+  },
   // Leaves let light through, sway, and take each land's own greens.
   leaf: { low: 0x16420e, mid: 0x5da32c, high: 0xe2f27c, keep: 0.12, lift: 1.55, glow: 0.3, sway: 1 },
   deepleaf: { low: 0x0c3312, mid: 0x3d8a30, high: 0xc3e66a, keep: 0.12, lift: 1.5, glow: 0.28, sway: 1 },
