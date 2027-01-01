@@ -66,21 +66,31 @@ test('campaign rounds are deterministic, playable and progressively longer at ev
           assert.equal(hole.basket.z, hole.distance)
           assert.equal(hole.basket.y, terrain(hole, 0, hole.distance))
           for (const h of hole.hazards) hazards.add(h.type)
-          // Conservative layups with multiple arms. Every lie must have a
-          // clear central route and a gentle local grade for the next shot.
+          // Shorter arms can split each leg into layups. Crossing the chord
+          // of the entire dogleg instead can deliberately put a tree in play.
           for (const reach of [20, 42, 85]) {
-            for (let z = 0; z < hole.distance; z += reach) {
-              const next = Math.min(hole.distance, z + reach)
-              const grade = (terrain(hole, 0, next) - terrain(hole, 0, z)) / (next - z)
-              assert.ok(Math.abs(grade) <= 0.08)
-              for (const h of [...hole.trees, ...hole.hazards]) {
-                assert.ok(Math.hypot(h.x, h.z - next) > h.r + 2)
+            for (let i = 1; i < hole.route.length; i++) {
+              const from = hole.route[i - 1],
+                to = hole.route[i]
+              const span = Math.hypot(to.x - from.x, to.z - from.z)
+              const segments = Math.ceil(span / reach)
+              let previous = terrain(hole, from.x, from.z)
+              for (let j = 1; j <= segments; j++) {
+                const x = from.x + ((to.x - from.x) * j) / segments,
+                  z = from.z + ((to.z - from.z) * j) / segments
+                const y = terrain(hole, x, z)
+                assert.ok(Math.abs(y - previous) / (span / segments) <= 0.17)
+                previous = y
+                for (const h of [...hole.trees, ...hole.hazards])
+                  assert.ok(Math.hypot(h.x - x, h.z - z) > h.r + 2)
               }
             }
           }
           if (mode === 'realistic') {
             assert.ok(!storms.includes(hole.weather.type))
             assert.equal(hole.gate, null)
+          } else {
+            assert.equal(Boolean(hole.gate), index % 2 === 0 || def.finale)
           }
         }
       }
@@ -137,6 +147,8 @@ test('one full year of rotations has distinct seeds and clear routes in all eigh
             const round = makeRound(def, preset, mode)
             assert.equal(round.holes.length, PRESETS[preset].holes)
             assert.ok(round.holes.every((hole) => validateHole(hole, mode)))
+            if (mode === 'frenzy')
+              assert.ok(round.holes.every((h, i) => Boolean(h.gate) === (i % 2 === 0 || def.finale)))
           }
         }
       }

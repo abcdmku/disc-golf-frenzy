@@ -1,3 +1,7 @@
+import { drawMap, mapAim, recordFlight } from './line-map.js'
+import { backswing, sample, release, trace, meterRelease } from './throw.js'
+import { createFeedback } from './feedback.js'
+import { terrain } from './courses.js'
 import { createRenderer } from './renderer.js'
 import {
   createFlight,
@@ -62,6 +66,7 @@ const remappable = [
   'KeyE',
   'Space',
   'KeyR',
+  'KeyM',
   'Digit1',
   'Digit2',
   'Digit3',
@@ -114,6 +119,7 @@ export function play(ctx, round, resume = false, retry = false) {
   const course = escape(round.name)
   const preset = practice ? 'Practice' : PRESETS[round.preset].name
   const scene = () => setScene(round.kind, hole.weather.type, round.world, true)
+  const startIndex = cp.index
   const binding = (code) => settings.keys?.[code] || code
   const userKeys = new Map(remappable.map((code) => [binding(code), code]))
   const mapped = (code) => userKeys.get(code) || (remappable.includes(code) ? '' : code)
@@ -121,9 +127,11 @@ export function play(ctx, round, resume = false, retry = false) {
   const key = (code) => `<kbd>${keyName(code)}</kbd>`
   const abilityKeys = powers.map((_, i) => keyName('Digit' + (i + 1))).join('/')
   const replayButton = () => (recording ? button('replay', `Replay ${key('KeyR')}`) : '')
+  const chartButton = () => iconButton('trace', 'ChartSpline', 'Review throw')
 
   root.innerHTML = `<section class="dg-play" aria-label="${course}">
-    <div class="g-scene"><canvas aria-label="Disc golf course. Drag to aim or use the arrow keys."></canvas></div>
+    <div class="g-scene"><canvas aria-label="Drag the course to aim. Flick the disc up to throw, or use the timing meter."></canvas></div>
+    <canvas class="g-trace" aria-hidden="true" hidden></canvas>
     <div class="g-hud"></div>
     <div class="g-flash" role="status" hidden></div>
     <div class="g-modal"></div>
@@ -135,6 +143,14 @@ export function play(ctx, round, resume = false, retry = false) {
   const modal = find('.g-modal')
   const flash = find('.g-flash')
   const keys = new Set()
+  const overlay = find('.g-trace')
+  const feedback = createFeedback(settings)
+  let repaintPlan,
+    replayHold = 0
+  let motion = null,
+    windup = 0,
+    shotPeak = 0,
+    flightTrack = null
   const controller = new AbortController()
   const listen = (target, name, fn) => target.addEventListener(name, fn, { signal: controller.signal })
   let renderer,
@@ -169,6 +185,7 @@ export function play(ctx, round, resume = false, retry = false) {
 
   function resetInput() {
     keys.clear()
+    overlay.hidden = true
     drag = pending = null
     steer = padSteer = 0
   }
@@ -205,9 +222,20 @@ export function play(ctx, round, resume = false, retry = false) {
 
   function prepare(keep = false) {
     phase = 'ready'
+    motion = null
+    windup = 0
     flight = null
     if (!keep) chooseShot()
-    else shot = { ...shot, disc: stats(save), skills: skillLevels(save), timing: 0 }
+    else
+      shot = {
+        ...shot,
+        disc: stats(save),
+        skills: skillLevels(save),
+        timing: 0,
+        spinFactor: 1,
+        launchWobble: 0,
+        releaseKind: null,
+      }
     dirty = true
     resetInput()
     closePanel()
@@ -216,6 +244,7 @@ export function play(ctx, round, resume = false, retry = false) {
 
   function startTiming() {
     phase = 'timing'
+    motion = { draw: 0, snap: 0 }
     timing = -1
     elapsed = 0
     resetInput()
@@ -223,8 +252,12 @@ export function play(ctx, round, resume = false, retry = false) {
     showHud()
   }
 
-  function launch() {
-    shot.timing = timing
+  function launch(flick) {
+    Object.assign(shot, flick ?? meterRelease(timing))
+    shotPeak = 0
+    const snap = flick ? (motion?.snap ?? 0) : 0
+    windup = settings.reduced ? 0 : 0.105 * (1 - snap)
+    motion = { draw: flick ? (motion?.draw ?? shot.power) : shot.power, snap }
     recording = { options: { ...shot }, inputs: [] }
     flight = createFlight(shot)
     ctx.inspectFlight?.(flight, shot)
@@ -232,28 +265,44 @@ export function play(ctx, round, resume = false, retry = false) {
     accumulator = 0
     resetInput()
     showHud()
-    sound('throw')
-    message(timingText(timing), 1.2)
+    message(
+      shot.releaseKind === 'Meter'
+        ? timingText(shot.timing)
+        : Math.abs(shot.timing) > 0.35
+          ? shot.timing < 0
+            ? 'Pulled left'
+            : 'Pulled right'
+          : shot.spinFactor > 1.08
+            ? 'Clean snap!'
+            : shot.launchWobble > 0.24
+              ? 'Wobbly release'
+              : shot.spinFactor < 0.91
+                ? 'Soft release'
+                : 'Clean release',
+      0.92,
+    )
   }
 
   function replay() {
     if (!recording || !['ready', 'summary'].includes(phase)) return
     replayFrom = { phase, flight, shot }
+    motion = null
+    windup = 0
     phase = 'replay'
     shot = recording.options
     flight = createFlight(shot)
     ctx.inspectFlight?.(flight, shot)
-    accumulator = replayStep = 0
+    accumulator = replayStep = replayHold = 0
     resetInput()
     closePanel()
     flash.hidden = true
     showHud()
-    sound('throw')
   }
 
   function stopReplay() {
     ;({ phase, flight, shot } = replayFrom)
     replayFrom = null
+    flash.hidden = true
     if (phase === 'summary') summary()
     else showHud()
   }
@@ -286,6 +335,14 @@ export function play(ctx, round, resume = false, retry = false) {
       xp,
       outcome,
       time: flight.time,
+      flight,
+      launchRPM: flight.launchRPM,
+      launchSpeed: flight.launchSpeed,
+      apex: shotPeak,
+      finish: flight.events
+        .filter((e) => ['tree', 'skip', 'roll', 'cage', 'band', 'chainOut', 'bounce'].includes(e.type))
+        .map((e) => title(e.type === 'chainOut' ? 'chain out' : e.type))
+        .join(' · '),
       distance: flight.distance,
       miss: dist(flight.pos, hole.basket),
       strokes: cp.strokes + 1 + penalty,
@@ -315,8 +372,8 @@ export function play(ctx, round, resume = false, retry = false) {
     }
     commit()
     phase = 'landed'
-    linger = settings.reduced ? 0.4 : scored ? 1.2 : 0.85
-    sound(scored ? 'chains' : penalty ? 'penalty' : 'land')
+    linger = settings.reduced ? 0.4 : scored ? 1.55 : 1.16
+    if (scored || penalty) sound(scored ? 'chains' : 'penalty')
     message(
       scored ? 'In the chains!' : penalty ? outcome : outcome + ' · ' + distance(flight.distance),
       linger,
@@ -337,22 +394,44 @@ export function play(ctx, round, resume = false, retry = false) {
     let input
     if (isReplay) input = recording.inputs[replayStep++]
     else {
-      input = frenzy ? { steer: steer || horizontal() || padSteer, ability: pending } : {}
+      // The meter finish and the first 100 ms of flight are a single hand
+      // motion. Buffer the first press but never fire before the legal window.
+      const early = flight.time < 0.1
+      input = frenzy
+        ? { steer: steer || horizontal() || padSteer, ability: early ? undefined : pending }
+        : {}
       recording.inputs.push(input)
-      pending = null
+      if (!early) pending = null
     }
     const oldLength = flight.events.length
     stepFlight(flight, input)
+    if (flight.tick % 4 === 0 || flight.events.length !== oldLength || flight.done) recordFlight(flight)
+    shotPeak = Math.max(shotPeak, flight.pos.y - terrain(hole, flight.pos.x, flight.pos.z))
     for (let i = oldLength; i < flight.events.length; i++) {
       const event = flight.events[i]
+      if (['band', 'tree', 'skip', 'roll', 'cage', 'chainOut', 'pole'].includes(event.type))
+        message(
+          {
+            tree: 'Tree hit',
+            band: 'Top band',
+            roll: 'Rolling',
+            skip: 'Skip!',
+            cage: 'Off the cage',
+            chainOut: 'Chain out',
+            pole: 'Pole hit',
+          }[event.type],
+          0.68,
+        )
       if (powers.includes(event.type) || event.type === 'gate') {
         sound(event.type)
         message(event.type === 'gate' ? 'Influence refill!' : ABILITIES[event.type].name, 0.85)
       }
     }
     if (flight.done) {
-      if (isReplay) stopReplay()
-      else finishThrow()
+      if (isReplay) {
+        replayHold = settings.reduced ? 0.25 : 0.9
+        message(flight.outcome, replayHold)
+      } else finishThrow()
       return false
     }
     return true
@@ -365,13 +444,14 @@ export function play(ctx, round, resume = false, retry = false) {
   function scoreboard() {
     const liveStroke = phase === 'flight' ? 1 : 0
     return practice
-      ? `<div class="g-row g-pane g-score">${icon('Target')}${pair('Practice', '#' + (cp.shots + 1))}</div>`
+      ? `<div class="g-row g-pane g-score g-practice">${icon('Target')}${pair('Practice', '#' + (cp.shots + 1))}</div>`
       : button(
           'pause',
           `
-        <span class="g-row g-hole">${icon('Flag', 21)}${pair('Hole', `${index + 1}<small>/${count}</small>`)}</span>
-        ${pair('Par', hole.par)}${pair('Strokes', cp.scores[index]?.strokes ?? cp.strokes + liveStroke)}
-        ${pair('Round', `${total(cp.scores) + cp.strokes + liveStroke}<small>/${round.par}</small>`)}`,
+        <span class="g-hole">${label('Hole')}<strong>${String(index + 1).padStart(2, '0')}<small>/${count}</small></strong></span>
+        <span class="g-scorebody"><strong class="g-course-name">${course}</strong>
+        <span class="g-scoreline">${pair('Par', hole.par)}${pair('Strokes', cp.scores[index]?.strokes ?? cp.strokes + liveStroke)}
+        ${pair('Round', `${total(cp.scores) + cp.strokes + liveStroke}<small>/${round.par}</small>`)}</span></span>`,
           'g-pane g-score g-row',
           'aria-label="Open scorecard"',
         )
@@ -402,12 +482,15 @@ export function play(ctx, round, resume = false, retry = false) {
           </div>
           <div class="g-row g-action">
             ${slider('power', 'Power', 5, 100, Math.round(shot.power * 100), '%')}
-            ${button('throw', 'Throw ' + key('Space'), 'g-primary')}
+            ${button('throw', icon('Play', 18) + ' Throw ' + key('Space'), 'g-primary')}
           </div>
         </div>
         <div class="g-pane g-shape">
           ${button('shape', `${icon('SlidersHorizontal', 19)} ${title(type)} ${icon('ChevronUp', 17)}`, 'g-shape-btn')}
-          ${slider('angle', 'Angle', -5, 36, Math.round(shot.angle * 10) / 10, '°', 0.1)}
+          <div class="g-profile">
+          ${slider('angle', 'Loft', -5, 36, Math.round(shot.angle * 10) / 10, '°', 0.1)}
+          ${slider('hyzer', 'Hyzer', -45, 45, shot.hyzer)}
+          </div>
         </div>
       </div>`
   }
@@ -454,12 +537,12 @@ export function play(ctx, round, resume = false, retry = false) {
     if (result)
       return `<div class="g-last g-row">
         ${button('replay', icon('RotateCcw', 17) + ' Replay ' + key('KeyR'))}
-        <span>${result.outcome}${result.penalty ? '' : ' · ' + distance(result.distance)}<small>${timingText(result.timing)} · +${result.xp?.discXP || 0} XP</small></span>
+        ${chartButton()}
+        <span>${result.outcome}${result.penalty ? '' : ' · ' + distance(result.distance)}<small>${result.releaseKind === 'Meter' ? timingText(result.timing) : Math.round(result.launchRPM) + ' rpm'} · +${result.xp?.discXP || 0} XP</small></span>
       </div>`
     if (frenzy && cp.shots === 0)
       return `<div class="g-note">${icon('Zap', 18)} Steer with arrows in flight. Tap a boost or press ${abilityKeys}.</div>`
-    if (save.tutorial === 2 && !practice)
-      return `<div class="g-note">${icon('Target', 18)} Drag to aim, adjust power, then tap Throw to start the timing meter.</div>`
+
     if (fm.benefit) {
       const { wind, gust } = hole.weather
       const rise = hole.basket.y - shot.lie.y
@@ -471,6 +554,7 @@ export function play(ctx, round, resume = false, retry = false) {
   }
 
   function showHud() {
+    game.dataset.phase = phase
     lastWindPhase = ''
     hud.innerHTML = `
       <div class="g-top">
@@ -478,7 +562,7 @@ export function play(ctx, round, resume = false, retry = false) {
           ${phase === 'replay' ? button('endReplay', icon('Square', 17) + ' End replay') : scoreboard()}
           ${hint()}
         </div>
-        <div class="g-pane g-distance g-row">${icon('MapPin', 22)}${pair('To basket', '<span class="g-remaining"></span>')}</div>
+        <div class="g-pane g-distance g-row">${icon('Flag', 22)}${pair('To basket', '<span class="g-remaining"></span>')}</div>
         <div class="g-weather">
           <div class="g-pane g-row" title="Gust forecast · ${speed(Math.hypot(hole.weather.wind.x, hole.weather.wind.z) + hole.weather.gust)}">
             <span class="g-compass">${icon('ArrowUp', 22)}</span>
@@ -497,7 +581,20 @@ export function play(ctx, round, resume = false, retry = false) {
               ? abilities()
               : ''
       }
-      ${flight ? `<div class="g-pane g-flight g-row">${icon('MoveHorizontal', 21)}<span class="g-travel"></span></div>` : ''}`
+      ${phase === 'gesture' ? `<div class="g-snap g-pane"><span>Pull down for power</span><small>Flick up for spin</small></div>` : ''}
+      ${
+        phase === 'ready'
+          ? `<div class="g-tools">${iconButton('map', 'Map', `Plan your line (${keyName('KeyM')})`)}${iconButton('view', 'Eye', settings.view === 'tee' ? 'Watch from tee · Switch to chase' : 'Chase camera · Switch to tee')}${iconButton('quickHelp', 'CircleHelp', 'Throw controls')}</div>
+      ${!result && (cp.shots < 2 || (!recording && index === startIndex)) ? `<div class="g-flick-hint">${icon('ArrowUp', 17)} Flick up to throw</div>` : ''}`
+          : ''
+      }
+      ${
+        flight
+          ? `<div class="g-pane g-flight g-row">${pair('Flown', '<span class="g-travel"></span>')}${pair(flight.done ? 'Launch' : 'Speed', '<span class="g-velocity"></span>')}${pair('Spin', '<span class="g-rpm"></span>')}${pair(flight.done ? 'Peak' : 'Height', '<span class="g-alt"></span>')}</div>
+        <canvas aria-label="Flight map" class="g-mini"></canvas>`
+          : ''
+      }`
+    flightTrack = find('.g-mini')
     updateHud()
   }
 
@@ -522,7 +619,16 @@ export function play(ctx, round, resume = false, retry = false) {
     } else if (phase === 'timing') {
       find('.g-target i').style.left = percent((timing + 1) / 2)
     } else if (flight) {
-      find('.g-travel').textContent = distance(dist(pos, shot.lie)) + ' flown'
+      find('.g-travel').textContent = distance(dist(pos, shot.lie))
+      find('.g-velocity').textContent = speed(
+        phase === 'landed' ? flight.launchSpeed : Math.hypot(flight.vel.x, flight.vel.y, flight.vel.z),
+      )
+      find('.g-rpm').textContent =
+        Math.round(phase === 'landed' ? flight.launchRPM : (Math.abs(flight.spinRate) * 30) / Math.PI) +
+        ' rpm'
+      find('.g-alt').textContent = distance(
+        phase === 'landed' ? result.apex : Math.max(0, pos.y - terrain(hole, pos.x, pos.z)),
+      )
       if (phase === 'flight' && frenzy) {
         find('.g-charge i').style.width = flight.influence + '%'
         find('.g-energy').textContent = Math.ceil(flight.influence)
@@ -541,6 +647,7 @@ export function play(ctx, round, resume = false, retry = false) {
 
   function openPanel(name, heading, content) {
     panel = name
+    feedback.pause()
     resetInput()
     flash.hidden = true
     hud.inert = true
@@ -561,6 +668,7 @@ export function play(ctx, round, resume = false, retry = false) {
   function closePanel() {
     if (paused) scene()
     paused = false
+    repaintPlan = null
     modal.innerHTML = ''
     hud.inert = false
     panel = null
@@ -616,8 +724,10 @@ export function play(ctx, round, resume = false, retry = false) {
       <div class="g-row g-split g-metrics">
         ${pair('Carry', distance(result.distance))}${pair('To basket', distance(miss))}${pair('Time', time.toFixed(2) + ' s')}
       </div>
-      <div class="g-row">${discArt(disc)} <div>${label(timingText(timing))}
+      <div class="g-row">${discArt(disc)} <div>${label(result.releaseKind === 'Meter' ? timingText(timing) : result.releaseKind + ' · ' + Math.round(result.launchWobble * 100) + '% wobble')}
         ${disc.name} · ${title(type)} · ${percent(power)} power<br>
+        Launch ${speed(result.launchSpeed)} · ${Math.round(result.launchRPM)} rpm · Apex ${distance(result.apex)}<br>
+        ${result.finish ? result.finish + '<br>' : ''}
         +${xp?.discXP || 0} disc XP · +${skillXP} skill XP
       </div></div>
       ${comparison}
@@ -635,7 +745,9 @@ export function play(ctx, round, resume = false, retry = false) {
             }.
           ${
             Math.abs(timing) > 0.38
-              ? 'Wait for the center mark for a straighter flight.'
+              ? result.releaseKind === 'Meter'
+                ? 'Wait for the center mark for a straighter flight.'
+                : 'Finish the flick straight up for a truer line.'
               : miss <= 3
                 ? 'Try a smaller aim adjustment to hit the chains.'
                 : flight.pos.z > hole.basket.z
@@ -644,7 +756,7 @@ export function play(ctx, round, resume = false, retry = false) {
           }</p>`
       }
       <div class="g-row g-wrap">
-        ${button('next', 'Throw again', 'g-primary g-fill')}${replayButton()}
+        ${button('next', 'Throw again', 'g-primary g-fill')}${replayButton()}${chartButton()}
       </div>
       <div class="g-row g-wrap">${button('setup', 'Range settings', 'g-fill')}${button('hub', 'Hub', 'g-fill')}</div>`
   }
@@ -678,6 +790,7 @@ export function play(ctx, round, resume = false, retry = false) {
 
   function summary() {
     phase = 'summary'
+    game.dataset.phase = phase
     hud.innerHTML = ''
     const complete = index + 1 === count
     const final = complete && round.world === 4 && round.number === 5 && round.kind === 'campaign'
@@ -695,7 +808,7 @@ export function play(ctx, round, resume = false, retry = false) {
       ${next ? `<p>Next up · Hole ${index + 2} · ${distance(next.distance)} · Par ${next.par} · ${title(next.weather.type)}</p>` : ''}
       <div class="g-row g-wrap">
         ${button(complete ? 'hub' : 'next', complete ? 'Back to hub' : 'Next hole', 'g-primary g-fill')}
-        ${replayButton()}
+        ${replayButton()}${chartButton()}
         ${complete ? button('retry', 'Play again') : button('hub', 'Save & exit')}
       </div>`,
     )
@@ -703,6 +816,7 @@ export function play(ctx, round, resume = false, retry = false) {
 
   function pause() {
     if (panel) return
+    if (phase === 'gesture') cancelReach()
     paused = true
     setScene('pause')
     openPanel(
@@ -736,8 +850,9 @@ export function play(ctx, round, resume = false, retry = false) {
       'help',
       'Controls',
       `
+      <p><b>Grab the disc.</b> Flick it straight up for the selected power. Or pull down first to set your own power, then snap forward. A quicker flick adds spin. A sideways finish pulls the shot off line.</p>
       <p>Drag horizontally or use ${keyName('KeyA')}/${keyName('KeyD')} to aim. ${keyName('KeyW')}/${keyName('KeyS')} adjusts power. ${keyName('KeyQ')}/${keyName('KeyE')} changes release angle. Pick a throw style in the sliders panel. The dotted guide estimates the first part of your flight.</p>
-      <p>Tap Throw or press ${keyName('Space')}, then release in the center of the meter. ${keyName('KeyR')} replays your last shot. Escape pauses.</p>
+      <p>Tap the map or press ${keyName('KeyM')} to pick a line. Use the eye to swap chase and tee cameras. Tap Throw or press ${keyName('Space')}, then release in the center of the meter. ${keyName('KeyR')} replays your last shot. Escape pauses.</p>
       ${
         frenzy
           ? `<p>Hold left or right to steer. Press ${abilityKeys} or tap a boost between 0.1 and 9 seconds in flight, before landing. Each throw gets 100 influence. A gate adds up to 30 more.</p>
@@ -758,6 +873,65 @@ export function play(ctx, round, resume = false, retry = false) {
       ${practice ? '' : `<p>Finish for one star. Two require ${round.par + count} strokes or fewer. Three require par (${round.par}) or better.</p>`}
       ${button('pauseBack', 'Back', 'g-primary')}`,
     )
+  }
+
+  function reviewThrow() {
+    if (!result) return
+    const { flight: f, aim, releaseKind, disc, power, type, launchSpeed, launchRPM, apex } = result
+    const delta = wrap(f.launchAzimuth - aim)
+    const drift =
+      Math.abs(delta) < 0.05
+        ? 'On line'
+        : Math.abs(delta).toFixed(1) + '° ' + (delta < 0 ? 'left' : 'right')
+    const original = previewEnabled
+      ? preview({ ...recording.options, spinFactor: 1, launchWobble: 0 })
+      : []
+    openPanel(
+      'trace',
+      'Shot review',
+      `
+      <div class="g-row g-split"><span><b>${disc.name}</b> · ${title(type)} · ${percent(power)}</span><b>${releaseKind} · ${drift}</b></div>
+      <canvas class="g-plan g-review" aria-label="Flight path and elevation profile"></canvas>
+      <div class="g-row g-split g-metrics">
+        ${pair('Launch', speed(launchSpeed))}${pair('Spin', Math.round(launchRPM) + ' rpm')}${pair('Peak', distance(apex))}${pair('Carry', distance(result.distance))}
+      </div>
+      <p>Gold shows your throw${original.length ? ' and white dashes show the guide' : ''}. ${result.scored ? 'In the chains!' : result.penalty ? result.outcome : distance(result.miss) + ' from the basket.'}</p>
+      <div class="g-row">${replayButton()}${button('close', 'Back', 'g-primary g-fill')}</div>`,
+    )
+    const chart = find('.g-review')
+    repaintPlan = () =>
+      drawMap(chart, hole, { lie: f.start, aim, settings, flight: f, preview: original })
+    repaintPlan()
+  }
+
+  function plan() {
+    openPanel(
+      'map',
+      'Plan your line',
+      `
+      <canvas class="g-plan" aria-label="Tap to set the direction of the throw"></canvas>
+      <p>Tap the fairway to aim. The dashed line shows your bearing. ${previewEnabled ? 'The white arc estimates your flight.' : ''}</p>
+      <div class="g-row"><button class="g-btn" data-do="center">Center aim</button>${button('close', 'Ready', 'g-primary g-fill')}</div>`,
+    )
+    const map = find('.g-plan')
+    const paint = (repaintPlan = () => {
+      path = previewEnabled ? preview(shot) : []
+      drawMap(map, hole, { lie: shot.lie, aim: shot.aim, preview: path, settings })
+    })
+    paint()
+    map.onclick = (e) => {
+      const bearing = mapAim(map, shot.lie, e.clientX, e.clientY)
+      if (bearing != null) {
+        shot.aim = bearing
+        dirty = true
+        paint()
+      }
+    }
+    modal.querySelector('[data-do=center]').onclick = () => {
+      shot.aim = heading(shot.lie, hole.basket)
+      dirty = true
+      paint()
+    }
   }
 
   function options() {
@@ -837,11 +1011,12 @@ export function play(ctx, round, resume = false, retry = false) {
   }
 
   function close() {
-    if (['help', 'options'].includes(panel)) {
+    if (paused && ['help', 'options'].includes(panel)) {
       commit()
       panel = null
       pause()
-    } else if (panel === 'summary') next()
+    } else if (panel === 'trace' && phase === 'summary') summary()
+    else if (panel === 'summary') next()
     else {
       closePanel()
       showHud()
@@ -849,11 +1024,26 @@ export function play(ctx, round, resume = false, retry = false) {
   }
 
   function ability(k) {
-    if (frenzy && phase === 'flight' && canActivate(flight, k)) pending = k
+    if (frenzy && phase === 'flight' && (flight.time < 0.1 || canActivate(flight, k))) pending = k
   }
 
   function action(name, button) {
     switch (name) {
+      case 'trace':
+        reviewThrow()
+        break
+      case 'map':
+        plan()
+        break
+      case 'quickHelp':
+        help()
+        break
+      case 'view':
+        settings.view = settings.view === 'tee' ? 'chase' : 'tee'
+        commit()
+        showHud()
+        message(settings.view === 'tee' ? 'Tee camera' : 'Chase camera', 1)
+        break
       case 'throw':
         if (phase === 'ready') startTiming()
         else if (phase === 'timing') launch()
@@ -987,16 +1177,17 @@ export function play(ctx, round, resume = false, retry = false) {
       e.preventDefault()
       e.stopPropagation()
       if (panel) close()
-      else if (phase === 'timing') prepare(true)
+      else if (phase === 'timing' || phase === 'gesture') cancelReach()
       else if (phase === 'replay') stopReplay()
       else pause()
       return
     }
-    if (code === 'KeyR' && (!panel || panel === 'summary') && !e.repeat) {
+    if (code === 'KeyR' && (!panel || panel === 'summary' || panel === 'trace') && !e.repeat) {
       replay()
       return
     }
-    if (panel) return
+    if (panel || phase === 'gesture') return
+    if (code === 'KeyM' && phase === 'ready') return plan()
     if (e.target.matches('input') && code.startsWith('Arrow')) return
     if (code === 'Space' || code === 'Enter') {
       if (['Space', 'Enter'].includes(e.code) && e.target.matches('button:focus-visible')) return
@@ -1017,30 +1208,104 @@ export function play(ctx, round, resume = false, retry = false) {
     }
   }
 
+  function cancelReach() {
+    if (phase === 'gesture' && drag?.stroke) {
+      shot.power = drag.stroke.target
+    }
+    prepare(true)
+  }
+
+  function onDisc(x, y) {
+    const hit = renderer.hit || {
+      x: canvas.clientWidth * 0.5,
+      y: canvas.clientHeight * 0.645,
+      rx: 40,
+      ry: 40,
+    }
+    return ((x - hit.x) / (hit.rx + 10)) ** 2 + ((y - hit.y) / (hit.ry + 12)) ** 2 <= 1
+  }
+
   function pointerDown(e) {
-    if (panel || e.button !== 0) return
+    if (panel || e.button !== 0 || drag) return
+    if (e.target === canvas && phase === 'replay') return stopReplay()
     const action = e.target.closest('button')?.dataset.do
     const direction = action === 'steerL' ? -1 : action === 'steerR' ? 1 : 0
     if ((e.target !== canvas || !['ready', 'flight'].includes(phase)) && !direction) return
-    drag = { id: e.pointerId, x: e.clientX, aim: shot.aim, direction }
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, aim: shot.aim, angle: shot.angle, direction }
     e.target.setPointerCapture(e.pointerId)
     steer = direction
+    if (phase === 'ready' && onDisc(e.clientX, e.clientY)) {
+      const stroke = backswing(e.clientX, e.clientY, e.timeStamp, canvas.clientHeight, shot.power)
+      drag.stroke = stroke
+      phase = 'gesture'
+      motion = { draw: 0, snap: 0 }
+      overlay.hidden = false
+      flash.hidden = true
+      showHud()
+      trace(overlay, stroke)
+    }
   }
 
   function pointerMove(e) {
+    if (!drag && e.target === canvas && phase === 'ready') {
+      canvas.style.cursor = onDisc(e.clientX, e.clientY) ? 'grab' : 'crosshair'
+    }
     if (e.pointerId !== drag?.id || drag.direction) return
     const x = e.clientX - drag.x
-    if (phase === 'ready') {
+    if (phase === 'gesture') {
+      const g = drag.stroke
+      for (const pt of e.getCoalescedEvents?.() || []) sample(g, pt.clientX, pt.clientY, pt.timeStamp)
+      sample(g, e.clientX, e.clientY, e.timeStamp)
+      shot.power = g.power
+      motion.draw = Math.max(g.draw, g.snap * 0.17)
+      motion.snap = g.snap * 0.67
+      const snapping = g.forward > Math.max(16, g.length * 0.18)
+      const label = find('.g-snap span'),
+        detail = find('.g-snap small')
+      const prompt = snapping
+        ? 'Release to throw'
+        : g.pulling
+          ? 'Flick up for spin'
+          : 'Pull down for power'
+      const note = snapping
+        ? g.drift < -0.15
+          ? 'Aiming left'
+          : g.drift > 0.15
+            ? 'Aiming right'
+            : 'On line'
+        : g.pulling
+          ? 'Mint mark = selected power'
+          : 'Flick up for spin'
+      if (label.textContent !== prompt) label.textContent = prompt
+      if (detail.textContent !== note) detail.textContent = note
+      canvas.style.cursor = 'grabbing'
+      dirty = true
+      trace(overlay, g)
+    } else if (phase === 'ready') {
       shot.aim = wrap(drag.aim + (65 * x) / canvas.clientWidth)
+      const dy = drag.y - e.clientY
+      if (Math.abs(dy) > 9)
+        setParameter('angle', drag.angle + ((dy - Math.sign(dy) * 9) * 27) / canvas.clientHeight)
       dirty = true
     } else steer = clamp(x / 60, -1, 1)
   }
 
   function releasePointer(e) {
-    if (e.pointerId === drag?.id) {
-      drag = null
-      steer = 0
+    if (e.pointerId !== drag?.id) return
+    if (phase === 'gesture') {
+      canvas.style.cursor = 'grab'
+      const g = drag.stroke
+      sample(g, e.clientX, e.clientY, e.timeStamp)
+      const input = release(g)
+      if (e.type !== 'pointerup' || !input) {
+        cancelReach()
+        if (e.type === 'pointerup') message('Flick up to throw', 1.3)
+        return
+      }
+      launch(input)
     }
+    drag = null
+    steer = 0
   }
 
   // Edge-trigger buttons so holding A through a release never spends a boost.
@@ -1138,9 +1403,24 @@ export function play(ctx, round, resume = false, retry = false) {
         elapsed += dt
         const full = settings.reduced ? 5.2 : 3.6
         timing = 1 - 4 * Math.abs((elapsed % full) / full - 0.5)
+        motion.draw = shot.power * Math.min(1, elapsed / 0.52) * (0.95 + 0.05 * timing)
       }
-      if (phase === 'flight' || phase === 'replay') {
-        accumulator += dt
+      if (phase === 'replay' && flight.done) {
+        replayHold -= dt
+        if (replayHold <= 0) stopReplay()
+      } else if (phase === 'flight' || phase === 'replay') {
+        const preload = Math.min(windup, dt)
+        windup -= preload
+        if (motion) motion.snap = 1 - windup / 0.105
+        // Slow only the replay clock around the chains and initial bounce.
+        // The solver and the input tape still consume identical 120 Hz ticks.
+        const detail =
+          phase === 'replay' &&
+          !settings.reduced &&
+          !flight.grounded &&
+          (dist(flight.pos, hole.basket) < 2.6 ||
+            (!flight.contacted && flight.pos.y - terrain(hole, flight.pos.x, flight.pos.z) < 0.56))
+        accumulator += (dt - preload) * (detail ? 0.42 : 1)
         while (accumulator >= DT) {
           accumulator -= DT
           if (!step()) break
@@ -1152,7 +1432,26 @@ export function play(ctx, round, resume = false, retry = false) {
           path = previewEnabled ? preview(shot) : []
           dirty = false
         }
-        renderer.draw({ ...shot, flight, preview: flight ? [] : path, dt, index, practice })
+        const flying = windup > 0 ? null : flight
+        if (flightTrack && flying)
+          drawMap(flightTrack, hole, {
+            lie: shot.lie,
+            aim: shot.aim,
+            flight: flying,
+            settings,
+            small: true,
+          })
+        feedback.update(dt, flying, flying ? null : motion)
+        renderer.draw({
+          ...shot,
+          flight: flying,
+          gesture: motion,
+          replay: phase === 'replay',
+          preview: flight ? [] : path,
+          dt,
+          index,
+          practice,
+        })
       }
     }
     raf = requestAnimationFrame(frame)
@@ -1167,9 +1466,15 @@ export function play(ctx, round, resume = false, retry = false) {
   listen(game, 'input', (e) => {
     if (e.target.dataset.param) setParameter(e.target.dataset.param, e.target.valueAsNumber)
   })
+  listen(window, 'resize', () => {
+    if (panel === 'map' || panel === 'trace') repaintPlan?.()
+  })
   listen(window, 'keydown', keyboard)
   listen(window, 'keyup', (e) => keys.delete(mapped(e.code)))
-  listen(window, 'blur', resetInput)
+  listen(window, 'blur', () => {
+    if (phase === 'gesture') cancelReach()
+    else resetInput()
+  })
   listen(document, 'visibilitychange', () => {
     if (document.hidden && !panel) pause()
   })
@@ -1192,6 +1497,7 @@ export function play(ctx, round, resume = false, retry = false) {
     active = false
     controller.abort()
     cancelAnimationFrame(raf)
+    feedback.dispose()
     renderer.dispose()
   }
 }

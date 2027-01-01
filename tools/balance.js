@@ -1,9 +1,9 @@
 // Run with node tools/balance.js. Use real input defaults and scoring, with
 // independent profiles so later difficulties never inherit an easier clear.
 import assert from 'node:assert/strict'
-import { CAMPAIGN, PRESETS, WORLDS, challenges, makeRound } from '../src/courses.js'
+import { CAMPAIGN, PRESETS, WORLDS, challenges, fairwayX, makeRound, terrain } from '../src/courses.js'
 import { addDisc, buyEgg, skillLevels, stats, train } from '../src/discs.js'
-import { createFlight, DT, stepFlight, suggest, windAt } from '../src/physics.js'
+import { createFlight, DT, preview, stepFlight, suggest, windAt } from '../src/physics.js'
 import {
   achievements,
   challengeBonus,
@@ -15,6 +15,7 @@ import {
   unlocked,
 } from '../src/progress.js'
 import { fresh } from '../src/save.js'
+import { meterRelease } from '../src/throw.js'
 
 const weather = new Map()
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -26,6 +27,48 @@ function releases(seed, error) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return (seed / 2 ** 32 - 0.5) * 2 * error
   }
+}
+
+function throwDisc(shot, label, abilities = {}) {
+  const flight = createFlight(shot)
+  for (let tick = 0; !flight.done && tick < 30 / DT; ++tick) {
+    stepFlight(flight, { ability: abilities[tick] })
+  }
+  assert(flight.done, label + ' stalled flight')
+  assert(flight.time < 22, label + ' forced recovery')
+  const { lie, distance, time } = flight
+  assert([distance, time, lie.x, lie.y, lie.z].every(Number.isFinite), label)
+  return flight
+}
+
+// Read the fairway before a drive and play a short approach back to it
+// after losing a stroke or hitting an obstacle. Every throw still counts.
+function planShot(options, recover) {
+  const { hole, lie, type } = options
+  if (type === 'putt') return suggest(options)
+  if (recover && lie.z < hole.distance) {
+    // Try a forward layup first. If still blocked, step out to the side
+    // or go backwards to escape the tree line.
+    const z = Math.min(hole.distance, lie.z + [18, 0, -8][(recover - 1) % 3])
+    const x = fairwayX(hole, z)
+    const basket = { x, z, y: terrain(hole, x, z) }
+    return suggest({ ...options, hole: { ...hole, basket } })
+  }
+  const shot = suggest(options)
+  // Compare only the partial preview visible during setup, without gusts. An
+  // unobstructed line close to the centre of the fairway is worth a detour.
+  let best = Infinity
+  const start = shot.aim
+  for (const offset of [0, -6, 6, -12, 12]) {
+    const aim = start + offset
+    const end = preview({ ...options, ...shot, aim }).at(-1)
+    const loss = distance(end, hole.basket) + Math.abs(end.x - fairwayX(hole, end.z))
+    if (loss < best) {
+      best = loss
+      shot.aim = aim
+    }
+  }
+  return shot
 }
 
 function playHole(save, round, index, error) {
@@ -41,9 +84,10 @@ function playHole(save, round, index, error) {
     penalties = 0,
     duration = 0
   let lie = hole.tee
+  let recover = 0
   for (let attempt = 0; attempt < 20; ++attempt) {
     const remaining = distance(lie, hole.basket)
-    const type = remaining <= 15 ? 'putt' : remaining <= 35 ? 'approach' : 'backhand'
+    const type = remaining <= 15 ? 'putt' : remaining <= 35 || recover ? 'approach' : 'backhand'
     const disc = stats(save)
     assert(disc.starter && disc.rarity === 'Common')
     const options = {
@@ -56,12 +100,9 @@ function playHole(save, round, index, error) {
       seed: (hole.seed + strokes) >>> 0,
       familiarity: familiarity(save, round.id).benefit,
     }
-    const shot = { ...options, ...suggest(options), timing: release() }
-    const flight = createFlight(shot)
-    for (let tick = 0; !flight.done && tick < 30 / DT; ++tick) stepFlight(flight)
-    assert(flight.done, label + ' stalled flight')
+    const shot = { ...options, ...planShot(options, recover), ...meterRelease(release()) }
+    const flight = throwDisc(shot, label)
     const { scored, penalty, distance: carry, time, outcome } = flight
-    assert([carry, time, flight.lie.x, flight.lie.y, flight.lie.z].every(Number.isFinite), label)
     const wind = windAt(hole, lie, 0)
     const xp = onThrow(save, {
       id: label + ':throw:' + attempt,
@@ -78,6 +119,7 @@ function playHole(save, round, index, error) {
       distance: carry,
       wind: Math.hypot(wind.x, wind.z),
       penalty,
+      miss: distance(flight.pos, hole.basket),
     })
     assert(xp, label + ' rejected release')
     duration += time
@@ -88,6 +130,7 @@ function playHole(save, round, index, error) {
       return { strokes, penalties, duration }
     }
     history.push([remaining.toFixed(1), type, outcome])
+    recover = penalty || distance(lie, flight.lie) < 5 ? recover + 1 : 0
     lie = flight.lie
   }
   assert.fail(label + ' exceeds 20 throws. Metres to basket / shot / result: ' + JSON.stringify(history))
@@ -174,6 +217,48 @@ function challengeSample() {
   return result
 }
 
+// Replay the same putt with different release windows. Keep the angle,
+// terrain, wind and direction of the timing error fixed across comparisons.
+function puttingSample() {
+  const save = fresh()
+  const disc = stats(save)
+  const skills = skillLevels(save)
+  const rows = [3, 7, 12].map((metres) => ({ metres, lies: 0, centered: 0, narrow: 0, wide: 0 }))
+  for (const mode of ['realistic', 'frenzy']) {
+    for (const course of CAMPAIGN) {
+      for (const hole of makeRound(course, 3, mode).holes) {
+        const draw = releases(hole.seed, 1)
+        const bearing = draw() * Math.PI
+        const error = draw()
+        for (const row of rows) {
+          const x = hole.basket.x - Math.sin(bearing) * row.metres
+          const z = hole.basket.z - Math.cos(bearing) * row.metres
+          const lie = { x, z, y: terrain(hole, x, z) }
+          if (Math.abs(x) > hole.width / 2 || hole.hazards.some((h) => distance(lie, h) < h.r)) continue
+          if (hole.trees.some((t) => distance(lie, t) < t.r + 0.11)) continue
+          const options = { hole, mode, lie, disc, skills, type: 'putt' }
+          const shot = { ...options, ...suggest(options) }
+          const label = [mode, course.id, hole.index + 1, row.metres + 'm'].join('/')
+          row.lies++
+          for (const [key, window] of Object.entries({ centered: 0, narrow: 0.25, wide: 0.7 })) {
+            const release = meterRelease(error * window)
+            if (throwDisc({ ...shot, ...release }, label).scored) row[key]++
+          }
+        }
+      }
+    }
+  }
+  const [short, mid, long] = rows
+  assert(
+    rows.every((row) => row.lies > 0 && row.centered > row.lies * 0.8),
+    'centered putts',
+  )
+  assert(short.wide > short.lies * 0.95, 'short putts')
+  assert(long.wide / long.lies < mid.wide / mid.lies, 'putting range')
+  assert(long.narrow > long.wide, 'release accuracy')
+  return rows
+}
+
 // Separate upper-bound fixture. Verify the furthest listed milestones with
 // legal in-bounds plays and earned stat caps on actual Championship terrain.
 function distanceFeats(mode) {
@@ -183,21 +268,28 @@ function distanceFeats(mode) {
   addDisc(save, 'monsoon')
   save.inventory.monsoon.level = 50
   const disc = stats(save, 'monsoon')
-  const hole = makeRound(CAMPAIGN.at(-1), 3, mode).holes.at(-1)
   const arcade = mode === 'frenzy'
-  const f = createFlight({
+  const hole = arcade
+    ? makeRound(CAMPAIGN.at(-2), 3, mode).holes.at(-1)
+    : makeRound(CAMPAIGN.at(-1), 3, mode).holes[3]
+  const shot = {
     mode,
     disc,
     skills: skillLevels(save),
     hole,
-    aim: -7,
-    angle: arcade ? 18 : 12,
-    hyzer: arcade ? 4 : -8,
-  })
-  for (let tick = 0; !f.done && tick < 30 / DT; ++tick) {
-    stepFlight(f, arcade && (tick === 15 || tick === 365) ? { ability: 'speed' } : {})
+    aim: arcade ? -3 : 0,
+    angle: arcade ? 10 : 8,
+    hyzer: arcade ? 18 : -18,
+    nose: arcade ? 0 : -2,
   }
-  assert(f.done && !f.penalty)
+  const abilities = { 30: 'speed', 360: 'speed', 660: 'glide' }
+  const f = throwDisc(shot, 'long-drive/' + mode, arcade ? abilities : {})
+  assert(!f.penalty)
+  if (arcade)
+    assert.deepEqual(
+      f.events.slice(0, 3).map((e) => e.type),
+      Object.values(abilities),
+    )
   onThrow(save, {
     id: 'long-drive',
     mode,
@@ -240,6 +332,8 @@ for (const error of [0.25, 0.7]) {
     for (const i of PRESETS.keys()) {
       const result = run(mode, i, error)
       if (i) assert(result.perMinute > rows.at(-1).perMinute, mode + ' rewards per minute')
+      const narrow = rows.find((r) => r.mode === mode && r.preset === result.preset)
+      if (narrow) assert(narrow.delta < result.delta, mode + '/' + result.preset + ' release accuracy')
       rows.push(result)
     }
   }
@@ -248,6 +342,8 @@ console.table(rows)
 console.log('Holes by weather:', Object.fromEntries(weather))
 for (const storm of ['tornado', 'blizzard', 'hurricane']) assert(weather.has(storm))
 console.log('Rotating challenge sample:', challengeSample())
+console.log('Championship putts made across both modes:')
+console.table(puttingSample())
 console.log('Distance examples in feet:', {
   realistic: distanceFeats('realistic'),
   frenzy: distanceFeats('frenzy'),

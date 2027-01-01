@@ -53,6 +53,7 @@ Send the exact header returned by `issue` with one additional field, `holes`. Th
 | `discId`, `type` | Owned disc and one of `backhand`, `forehand`, `approach`, `putt`. Realistic excludes cyborg discs. |
 | `aim`, `angle`, `nose`, `hyzer` | Degrees in the ranges −180…180, −5…36, −10…10 and −45…45 respectively. |
 | `power`, `timing` | 0.05…1 and −1…1. |
+| `spinFactor`, `launchWobble` | Optional normalized release controls. Spin multiplier ranges from 0.65 to 1.35 and wobble from 0 to 1. Omitted values default to 1 and 0. Send both measured values for flicks. |
 | `inputs` | Empty array for Realistic. For Frenzy, strictly increasing zero-based simulation ticks with optional `steer` (−1…1, held until changed) and `ability` (one activation of `speed`, `glide`, `turn` or `wind`). Record only accepted activations. |
 | `end` | Final `flight.pos` with x, y and z in metres. Each coordinate must match within 1 mm. |
 | `penalty`, `reset` | Physics penalty count and a boolean choosing a manual rethrow from the previous lie. A reset adds one penalty and is unavailable on a scored or penalized shot. |

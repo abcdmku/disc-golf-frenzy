@@ -54,7 +54,7 @@ const steps = [
   ['Pack your disc', 'Equip your new disc in the bag.', 'bag', 'Open bag'],
   [
     'Find the chains',
-    'Aim with the arrows. Tap Throw, then release when the marker reaches the center.',
+    'Drag to aim. Pull the disc down for power, then flick up for spin. Or tap Throw to use the meter.',
     'first',
     'Play a hole',
   ],

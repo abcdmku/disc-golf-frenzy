@@ -1,6 +1,6 @@
 # Scenery assets
 
-The twelve GLB models and their embedded textures in `public/nature/` are
+The eighteen GLB models and their embedded textures in `public/nature/` are
 from [Quaternius, Stylized Nature MegaKit](https://quaternius.itch.io/stylized-nature-megakit),
 released under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
 The game uses previously downloaded, quantized glTF 2.0 conversions. Each
@@ -8,12 +8,13 @@ file contains its own geometry and textures. No remote asset service is needed.
 
 | Models | Use |
 | --- | --- |
-| `tree_common_3`, `tree_common_5` | Broadleaf trees |
+| `tree_common_1`, `tree_common_3`, `tree_common_5`, `tree_twisted_1` | Broadleaf trees and tee canopy |
 | `tree_pine_4`, `tree_pine_5` | Evergreens |
 | `tree_dead_1` | Bare branches |
-| `bush_flowering`, `fern_1`, `grass_common_short` | Ground cover |
+| `bush_common`, `bush_flowering`, `fern_1`, `grass_common_short` | Ground cover |
+| `plant_leafy_large`, `plant_broad_large` | Understory and bankside foliage |
 | `flower_a_group`, `flower_b_group` | Wildflowers |
-| `rock_medium_1`, `rock_medium_2` | Rocks |
+| `rock_medium_1`, `rock_medium_2`, `pebble_round_1` | Rocks and gravel |
 
 The renderer in `src/props.js` preserves the internal node transforms,
 instances repeated copies, and applies biome colors at render time. To

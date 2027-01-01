@@ -49,6 +49,9 @@ const limits = {
   nose: [-10, 10],
   hyzer: [-45, 45],
   timing: [-1, 1],
+  // Optional for a neutral release made with the timing meter.
+  spinFactor: [0.65, 1.35, 1],
+  launchWobble: [0, 1, 0],
 }
 
 function check(ok, message) {
@@ -67,10 +70,13 @@ function fields(obj, allowed) {
 
 function replayShot(engine, shot, args, roster) {
   fields(shot, [...Object.keys(limits), 'type', 'discId', 'inputs', 'penalty', 'reset', 'end'])
-  for (const [key, [min, max]] of Object.entries(limits)) {
-    check(Number.isFinite(shot[key]) && shot[key] >= min && shot[key] <= max, 'Invalid release')
+  const release = {}
+  for (const [key, [min, max, fallback]] of Object.entries(limits)) {
+    const value = Object.hasOwn(shot, key) ? shot[key] : fallback
+    check(Number.isFinite(value) && value >= min && value <= max, 'Invalid release')
+    release[key] = value
   }
-  const { type, aim, power, angle, nose, hyzer, timing, inputs, end } = shot
+  const { type, inputs, end } = shot
   check(['putt', 'approach', 'forehand', 'backhand'].includes(type), 'Unknown throw')
   const disc = roster.find((d) => d.id === shot.discId)
   check(disc && (args.mode === 'frenzy' || !disc.cyborg), 'Ineligible disc')
@@ -79,7 +85,7 @@ function replayShot(engine, shot, args, roster) {
     Array.isArray(inputs) && inputs.length <= maxTicks && (!inputs.length || args.mode === 'frenzy'),
     'Illegal mid-flight inputs',
   )
-  const f = engine.createFlight({ ...args, disc, type, aim, power, angle, nose, hyzer, timing })
+  const f = engine.createFlight({ ...args, disc, type, ...release })
   let cursor = 0
   let steer = 0
   let tick = 0

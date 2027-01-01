@@ -48,6 +48,9 @@ let scene = 'home',
   weather,
   world
 let context, master, music, effects, warning, filter
+export function feedbackBus() {
+  return effects
+}
 let track, bank, bed, alarm, assets, pendingWarning
 const clamp = (n) => Math.max(0, Math.min(1, Number(n) || 0))
 

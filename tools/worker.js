@@ -27,6 +27,19 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') url.search = ''
   const target = url.href === scope ? entry : url.href
   if (!urls.has(target)) return
+  // Prefer a fresh document at the explicit play link, even if the
+  // previous release is still active in another tab.
+  if (event.request.mode === 'navigate' && target === new URL('play.html', scope).href) {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-cache' })
+        .then(async (response) => {
+          if (response.ok) return response
+          return (await caches.open(current)).match(target).then((cached) => cached || response)
+        })
+        .catch(async () => (await caches.open(current)).match(target)),
+    )
+    return
+  }
   event.respondWith(
     caches.open(current).then(async (cache) => (await cache.match(target)) || fetch(event.request)),
   )

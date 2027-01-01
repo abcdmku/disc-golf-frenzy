@@ -1,6 +1,6 @@
 # Disc Golf Frenzy
 
-[Play Disc Golf Frenzy](https://abcdmku.github.io/disc-golf-frenzy/)
+[Play Disc Golf Frenzy](https://abcdmku.github.io/disc-golf-frenzy/play.html)
 
 A single-player 3D disc golf adventure for desktop and mobile browsers. Pick **Play** for the opening story and clubhouse. Your first $100 buys a Basic egg for $50. Skip and Pip are free starter discs, so you can always play a round.
 
@@ -9,9 +9,10 @@ A single-player 3D disc golf adventure for desktop and mobile browsers. Pick **P
 ## Playing a round
 
 1. In the clubhouse, choose Realistic or Frenzy. **Tee off** starts the suggested course. **Worlds & courses** lets you pick a course and a 3-, 5-, 7- or 9-hole preset.
-2. Choose a disc and shot style. Drag to aim, adjust power and release angle, then select **Throw**. Select **Release** when the marker reaches the center. The dotted line shows an approximate starting path.
-3. Land in the basket in as few strokes as possible. Sand slows landings, ice extends them, and water, ravines and out-of-bounds shots cost an extra stroke. After a bad lie, use Pause to return to your previous lie with a penalty.
-4. Finish all five courses in a world to open the next one. Any score, mode or preset counts. The clubhouse resumes your most recent saved round. Practice has a separate tee and leaves that checkpoint alone.
+2. Choose a disc and shot style. Drag the course horizontally to aim and vertically for loft. Open the map to check elevation and tap a line to the basket or a safe layup.
+3. **Flick the disc up** with a finger or mouse to throw at the selected power. To set power by hand, pull down first. The mint mark shows the selected power. A fast, straight flick adds spin. Finishing to one side pulls the shot that way. A crooked stroke adds wobble. You can also use **Throw** and select **Release** as the marker crosses the center of the meter.
+4. Land in the basket in as few strokes as possible. Sand slows landings, ice extends them, and water, ravines and out-of-bounds shots cost an extra stroke. After a bad lie, use Pause to return to your previous lie with a penalty.
+5. Finish all five courses in a world to open the next one. Any score, mode or preset counts. The clubhouse resumes your most recent saved round. Practice has a separate tee and leaves that checkpoint alone.
 
 | Action | Keyboard | Standard gamepad in a round |
 | --- | --- | --- |
@@ -20,11 +21,16 @@ A single-player 3D disc golf adventure for desktop and mobile browsers. Pick **P
 | Lower or raise release angle | Q / E | Bumpers |
 | Start timing, then release | Space or Enter twice | A twice |
 | Disc or shot style | Select the disc or style control | B or X |
+| Plan your line | M | Map button on screen |
 | Replay last throw | R | Y |
 | Pause | Esc | Start |
 | Frenzy powers in flight | 1 / 2 / 3 / 4 | A / B / X / Y |
 
 Touch controls are on the course. Change bindings in **Settings → Keyboard controls**. Standard gamepad support was tested with simulated inputs. Use the D-pad and A in round dialogs.
+
+Tap the eye to switch between following the disc and watching from your lie. Use **Replay** for an alternate angle with slow motion at impact. The graph button beside Replay opens **Shot review**. The gold line shows the actual path. White dashes show the optional guide, which omits gusts, steering, skips and the last part of the flight.
+
+A right-handed backhand on a neutral disc typically turns right at high speed, then fades left. A forehand reverses the spin. Try the same line with a higher nose angle, a different bank or a slower flick. Check the launch speed, RPM, carry and height in the review.
 
 Realistic locks the trajectory at release. In Frenzy, spend up to 100 influence per throw on steering and timed powers. A gate can refill 30. Skills, discs and the wallet are shared. Records and distance awards stay separate by mode.
 
@@ -56,10 +62,14 @@ npm run build
 npm run smoke
 node tools/check-play.mjs
 node tools/audio-smoke.js
+node tools/feedback-smoke.mjs
+node tools/throw-smoke.mjs
 npm run preview
 ```
 
 The production smoke test runs under a project subpath. It checks the offline cache, first egg, equipment, remapping, 3D throw, checkpoint reload, tornado practice, ability cost, debug isolation and mobile challenge layout. To check the deployed site, set `GAME_URL` to its full URL with a trailing slash before running `npm run smoke`.
+
+The throw test plays the first hole, including tap-to-aim, a canceled grab, a drive, shot review, replay, a direct flick putt and the next tee. Set `TOUCH=1` for emulated touchscreen input and `CAPTURE=1` to save verification images in `.tmp/`.
 
 **Manual smoke test.** Play Clover Run, save after hole one and reload. Resume, finish the round and check the wallet, scorecard and profile. Play the same course in Frenzy, steer and boost. Check both personal bests. Replay a daily challenge and confirm the one-time bonus only posts once. Test a tornado at the practice range with the siren muted.
 
@@ -67,7 +77,7 @@ The production smoke test runs under a project subpath. It checks the offline ca
 
 The source branch is `main`. Run `npm run deploy` with write access to publish the compiled site to the `gh-pages` branch. GitHub Pages serves its root directory. Pushing source alone does not change the live game.
 
-A production service worker caches the game, scenery and sound after an online visit. Close existing game tabs to let a downloaded update activate. Browser storage holds one local profile, a backup and the latest settled lie. Clearing site data erases progress. Avoid simultaneous play in multiple tabs. A stale tab is prevented from overwriting newer progress.
+A production service worker caches the game, scenery and sound after an online visit. The direct `play.html` link requests the current build when online and falls back to its cached copy. Close existing game tabs to let a downloaded update activate. Browser storage holds one local profile, a backup and the latest settled lie. Clearing site data erases progress. Avoid simultaneous play in multiple tabs. A stale tab is prevented from overwriting newer progress.
 
 Three daily courses reset at 00:00 UTC. Five weekly courses reset Monday at 00:00 UTC. The local game uses the device clock. The **Tournament** tab shows local records and explains placement rules. Global ranking, shared accounts and real-money payments are unavailable in this release.
 
@@ -78,5 +88,6 @@ Three daily courses reset at 00:00 UTC. Five weekly courses reset Monday at 00:0
 - [Example save](docs/example-save.json)
 - [Tournament validation and settlement library](docs/tournaments.md)
 - [Development checkout simulator](docs/sandbox.md)
+- [Throwing hand](docs/grip.md), [landmarks](docs/landmarks.md), [sky paintings](docs/skies.md), [ground textures](public/turf/CREDITS.txt) and [release and impact sounds](docs/feedback.md)
 - [3D models and textures](docs/scenery-assets.md), [music and field recordings](docs/audio.md), [menu art](docs/art.md) and [story illustrations](docs/story-art.md)
 - [Third-party notices](public/licenses/) for Three.js (MIT), Lucide (ISC and MIT), and Lilita One, Bangers and Nunito (SIL Open Font License). The downloadable nature models and field recordings are CC0. Artwork, disc designs, soundtrack and designed game cues were created for this project.

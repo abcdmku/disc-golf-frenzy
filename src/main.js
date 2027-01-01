@@ -21,6 +21,7 @@ import './profile.css'
 import './challenges.css'
 import './story.css'
 import './play.css'
+import './field.css'
 
 const debug = new URLSearchParams(location.search).get('debug') === '1'
 const save = debug ? fresh() : load()

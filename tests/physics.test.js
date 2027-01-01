@@ -66,8 +66,13 @@ test('disc ratings, strength, spin, wind and release orientation shape flight', 
   assert(simulate({ hyzer: 23 }).pos.x < 0)
   assert(simulate({ type: 'forehand' }).pos.x < 0)
   assert.notEqual(simulate({ nose: 6 }).distance, normal.distance)
-  const windy = (z) => simulate({ hole: { ...field, weather: { ...field.weather, wind: { x: 0, z } } } })
-  assert(windy(-5).distance < normal.distance && windy(5).distance > normal.distance)
+  const windy = (z, angle = 10) =>
+    simulate({ angle, hole: { ...field, weather: { ...field.weather, wind: { x: 0, z } } } })
+  // A low line loses lift with a tailwind. Put the same disc on a higher
+  // line and the lower drag can carry it past the still-air landing point.
+  assert(windy(-5).distance < normal.distance && windy(5).distance < normal.distance)
+  assert(windy(-5, 30).distance < windy(0, 30).distance)
+  assert(windy(5, 30).distance > windy(0, 30).distance)
   const driver = { speed: 14, glide: 5, turn: -1, fade: 2 }
   const beginner = simulate({ disc: driver })
   const trained = simulate({ disc: driver, skills: { strength: 50 } })

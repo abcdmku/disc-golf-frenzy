@@ -3,6 +3,9 @@ import { createHash } from 'node:crypto'
 import { readFile, writeFile, readdir } from 'node:fs/promises'
 import { sep } from 'node:path'
 
+// Keep a direct release URL for players returning from the first offline
+// version. Its installed worker serves the old index until all tabs close.
+await writeFile('dist/play.html', await readFile('dist/index.html'))
 const files = (await readdir('dist', { recursive: true, withFileTypes: true }))
   .filter((d) => d.isFile() && d.name !== 'sw.js')
   .map((d) => [d.parentPath, d.name].join(sep).split(sep).slice(1).join('/'))

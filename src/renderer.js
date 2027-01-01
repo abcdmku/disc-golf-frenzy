@@ -1,97 +1,18 @@
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { createShotCamera } from './shot-camera.js'
+import { makeDisc } from './discmodel.js'
+import { makeBasket } from './basket.js'
+import { createGrip } from './grip.js'
+import { createImpacts } from './impacts.js'
 import { createScenery } from './scenery.js'
 import { createWeather } from './weather.js'
 import { terrain } from './courses.js'
-import { discCanvas, look } from './cosmetics.js'
+import { discCanvas } from './cosmetics.js'
 import { windAt } from './physics.js'
 
 const V = THREE.Vector3
 const TAU = Math.PI * 2
-const { clamp, lerp, degToRad } = THREE.MathUtils
-
-// The frame and hanging chains each get a single draw call, even close up.
-function makeBasket() {
-  const basket = new THREE.Group()
-  const yellow = 0xffbd09,
-    dark = 0x192951,
-    steel = 0xb8c9d3
-  const parts = []
-  const links = []
-  function add(geo, color, group = parts) {
-    const n = geo.getAttribute('position').count
-    const rgb = new THREE.Color(color)
-    const colors = new Float32Array(n * 3)
-    for (let i = 0; i < n; i++) rgb.toArray(colors, 3 * i)
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    group.push(geo)
-  }
-  function band(radius, y, height, color) {
-    add(new THREE.CylinderGeometry(radius, radius, height, 32).translate(0, y, 0), color)
-  }
-  function ring(radius, y, thickness, color) {
-    add(new THREE.TorusGeometry(radius, thickness, 6, 40).rotateX(Math.PI / 2).translate(0, y, 0), color)
-  }
-  function rod(a, b, r, color) {
-    const direction = b.clone().sub(a)
-    const mid = a.clone().lerp(b, 0.5)
-    const geo = new THREE.CylinderGeometry(r, r, direction.length(), 6)
-    geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V(0, 1, 0), direction.normalize()))
-    add(geo.translate(mid.x, mid.y, mid.z), color)
-  }
-  band(0.07, 0.78, 1.7, steel)
-  band(0.115, 0.095, 0.19, dark)
-  band(0.13, 0.2, 0.04, yellow)
-  band(0.46, 0.43, 0.055, dark)
-  band(0.46, 0.46, 0.04, yellow)
-  ring(0.57, 0.655, 0.025, dark)
-  ring(0.57, 0.68, 0.025, yellow)
-  ring(0.52, 0.565, 0.014, steel)
-  ring(0.15, 0.72, 0.018, steel)
-  for (let i = 0; i < 20; i++) {
-    const angle = (i * TAU) / 20
-    const point = (r, y) => new V(r * Math.sin(angle), y, r * Math.cos(angle))
-    rod(point(0.44, 0.46), point(0.57, 0.66), 0.013, steel)
-    const start = point(0.49, 1.46)
-    const end = point(0.15, 0.71)
-    const slope = new THREE.Quaternion().setFromUnitVectors(
-      new V(0, 1, 0),
-      start.clone().sub(end).normalize(),
-    )
-    for (let j = 0; j < 11; j++) {
-      const mid = start.clone().lerp(end, (j + 0.5) / 11)
-      const link = new THREE.TorusGeometry(0.025, 0.0085, 4, 8)
-        .scale(1, 1.76, 1)
-        .rotateY(angle + ((j % 2) * Math.PI) / 2)
-        .applyQuaternion(slope)
-        .translate(mid.x, mid.y, mid.z)
-      add(link, j % 2 ? 0x8398aa : 0xe0e8ef, links)
-    }
-    const bolt = point(0.532, 1.535)
-    add(new THREE.SphereGeometry(0.015, 6, 4).translate(bolt.x, bolt.y, bolt.z), dark)
-  }
-  band(0.53, 1.53, 0.17, yellow)
-  ring(0.528, 1.445, 0.019, dark)
-  ring(0.53, 1.612, 0.015, 0xffef6b)
-  band(0.031, 2.1, 1, dark)
-  band(0.049, 2.59, 0.05, yellow)
-  const metal = new THREE.MeshLambertMaterial({ vertexColors: true })
-  const chains = new THREE.Mesh(mergeGeometries(links).translate(0, -1.46, 0), metal)
-  chains.position.y = 1.46
-  basket.add(new THREE.Mesh(mergeGeometries(parts), metal), chains)
-
-  const pennant = new THREE.Shape()
-  pennant.moveTo(0, 0)
-  pennant.lineTo(0.86, -0.18)
-  pennant.lineTo(0, -0.39)
-  const flag = new THREE.Mesh(
-    new THREE.ShapeGeometry(pennant),
-    new THREE.MeshBasicMaterial({ color: 0xff4527, side: THREE.DoubleSide }),
-  )
-  flag.position.y = 2.55
-  basket.add(flag)
-  return { basket, flag, chains }
-}
+const { clamp, degToRad } = THREE.MathUtils
 
 // In-world icons use an anchor at the foot of the sprite. Scale them against
 // the frustum so long approaches are as legible as short upshots.
@@ -227,11 +148,21 @@ function makeRings(hole, practice) {
 }
 
 function groundShadow(size) {
+  const fade = document.createElement('canvas')
+  fade.width = fade.height = 96
+  const brush = fade.getContext('2d')
+  const falloff = brush.createRadialGradient(48, 48, 0, 48, 48, 48)
+  falloff.addColorStop(0, '#ffffff')
+  falloff.addColorStop(0.48, '#ffffffba')
+  falloff.addColorStop(1, '#ffffff00')
+  brush.fillStyle = falloff
+  brush.fillRect(0, 0, 96, 96)
   const mesh = new THREE.Mesh(
-    new THREE.CircleGeometry(size, 28).rotateX(-Math.PI / 2),
+    new THREE.PlaneGeometry(size * 2, size * 2).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
       color: 0x102a31,
-      opacity: 0.29,
+      map: new THREE.CanvasTexture(fade),
+      opacity: 0.42,
       transparent: true,
       depthWrite: false,
     }),
@@ -239,84 +170,6 @@ function groundShadow(size) {
   return mesh
 }
 
-function makeDisc(disc) {
-  const model = new THREE.Group()
-  const style = look(disc)
-  const texture = new THREE.CanvasTexture(discCanvas(disc, 512))
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 4
-  const rim = new THREE.Color(style.rim ?? style.color)
-  const glow = new THREE.Color(style.glow)
-  const height = { distance: 0.11, fairway: 0.13, midrange: 0.155, putter: 0.184 }[disc.type] || 0.15
-  // A visible rounded aerodynamic edge. The mesh scales with camera distance
-  // for legibility; collision and scoring always use the physics radius.
-  const edge = new THREE.LatheGeometry(
-    [
-      [0.89, 0],
-      [0.976, 0.003],
-      [1, 0.03],
-      [1, height * 0.55],
-      [0.98, height * 0.75],
-      [0.93, height],
-      [0.89, height],
-    ].map(([r, y]) => new THREE.Vector2(r, y - height / 2)),
-    disc.cyborg ? 12 : 56,
-  )
-  const edgeMaterial = new THREE.MeshPhongMaterial({
-    color: rim,
-    emissive: glow,
-    emissiveIntensity: style.intensity * 0.45,
-    specular: 0xf1f7ff,
-    shininess: style.finish === 'satin' ? 12 : 70,
-    side: THREE.DoubleSide,
-  })
-  model.add(new THREE.Mesh(edge, edgeMaterial))
-  // discCanvas also includes a radial rim, so scale its UVs for the inset.
-  const faceGeometry = new THREE.CircleGeometry(0.935, 56).rotateX(-Math.PI / 2)
-  const uv = faceGeometry.getAttribute('uv')
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.9 + 0.05, uv.getY(i) * 0.9 + 0.05)
-  const jewel = style.finish === 'jewel'
-  const face = new THREE.Mesh(
-    faceGeometry,
-    new THREE.MeshBasicMaterial({ map: texture, transparent: jewel }),
-  )
-  face.position.y = height / 2 + 0.001
-  model.add(face)
-  const stampMap = style.stamp ? new THREE.CanvasTexture(discCanvas(disc, 256, style, true)) : null
-  if (stampMap) stampMap.colorSpace = THREE.SRGBColorSpace
-  const underside = new THREE.Mesh(
-    faceGeometry.clone().rotateX(Math.PI),
-    new THREE.MeshLambertMaterial({
-      color: style.stamp ? 0xffffff : style.color,
-      map: stampMap,
-      side: THREE.DoubleSide,
-      transparent: jewel,
-      opacity: jewel ? 0.4 : 1,
-    }),
-  )
-  underside.position.y = -height * 0.18
-  model.add(underside)
-  const edgeLine = new THREE.Mesh(
-    new THREE.TorusGeometry(0.992, 0.019, 6, disc.cyborg ? 12 : 56).rotateX(Math.PI / 2),
-    new THREE.MeshBasicMaterial({
-      color: style.intensity > 0.25 || disc.cyborg ? glow : rim.clone().multiplyScalar(0.36),
-    }),
-  )
-  edgeLine.position.y = -height * 0.24
-  model.add(edgeLine)
-  if (disc.cyborg) {
-    const foil = new THREE.BoxGeometry(0.14, 0.076, 0.52).translate(1, 0, 0)
-    const foilMaterial = new THREE.MeshBasicMaterial({ color: glow })
-    for (let i = 0; i < 6; i++) {
-      const fin = new THREE.Mesh(foil, foilMaterial)
-      fin.rotation.y = (i * TAU) / 6
-      model.add(fin)
-    }
-  }
-  return { model, style, edgeMaterial }
-}
-
-// Fixed-size instance pools avoid reallocating buffers every time aim changes.
 function instances(geometry, n, opacity = 1) {
   const mesh = new THREE.InstancedMesh(
     geometry,
@@ -373,7 +226,7 @@ function updatePreview(dots, preview, camera, basket) {
     const steps = i < 4 ? 16 : 1
     for (let j = 1; j <= steps; j++) {
       p.set(pt.x, pt.y, -pt.z).lerp(prev, 1 - j / steps)
-      if (p.distanceToSquared(launch) < 0.094) continue
+      if (p.distanceToSquared(launch) < 0.52) continue
       screen.copy(p).project(camera)
       // Do not paint over the chains while lining up an approach.
       if (
@@ -388,7 +241,7 @@ function updatePreview(dots, preview, camera, basket) {
         Math.hypot((screen.x - lastX) * camera.aspect, screen.y - lastY) < 0.043
       )
         continue
-      const size = clamp(p.distanceTo(camera.position) * 0.0058, 0.012, 0.19)
+      const size = clamp(p.distanceTo(camera.position) * 0.0037, 0.005, 0.15)
       stamp(dots, p, size, tint.copy(previewWhite).lerp(previewEnd, i / preview.length))
       lastX = screen.x
       lastY = screen.y
@@ -453,6 +306,10 @@ function makeTrail(parent, settings) {
     const reduced = settings.reduced
     const trail = reduced ? 'wake' : style.trail
     const power = Object.keys(boosts).find((k) => flight.active?.[k] > 0)
+    if (trail === 'wake' && !power) {
+      ribbon.visible = false
+      return
+    }
     const color = boosts[power] || trailPalette[trail] || (trail === 'wake' ? style.rim : style.glow)
     hue.set(color || style.color)
     const length = reduced ? 1.6 : Math.min(2.1 * style.length, (settings.camera || 1) * 3.2)
@@ -520,14 +377,28 @@ export function createRenderer(canvas, hole, settings, mode) {
   })
   if (!context) return mapRenderer(canvas, hole, settings)
   const gpu = new THREE.WebGLRenderer({ canvas, context })
-  gpu.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.quality === 'low' ? 1 : 1.75))
+  // Keep type and overlays at native resolution. If the GPU struggles, adapt
+  // the 3D draw buffer during motion, then restore a sharp view at the lie.
+  const native = Math.min(window.devicePixelRatio || 1, settings.quality === 'low' ? 1 : 1.75)
+  let ratio = native,
+    slowFrames = 0,
+    fastFrames = 0,
+    movingRatio = native
+  gpu.setPixelRatio(ratio)
+  gpu.shadowMap.enabled = settings.quality !== 'low'
+  gpu.shadowMap.type = THREE.PCFSoftShadowMap
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(51, 1, 0.12, 1200)
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.027, 1200)
   const scenery = createScenery(scene, hole, settings)
   const weather = createWeather(scene, hole, settings)
   const models = new THREE.Group()
   scene.add(models)
-  const { basket, flag, chains } = makeBasket()
+  const rig = makeBasket(hole)
+  const { basket } = rig
+  const hand = createGrip()
+  scene.add(hand.group)
+  const lens = createShotCamera(camera, hole, settings, hand)
+  const fx = createImpacts(scene, hole, settings, mode)
   const target = hole.basket
   basket.position.set(target.x, target.y, -target.z)
   const basketShadow = groundShadow(0.82)
@@ -545,7 +416,7 @@ export function createRenderer(canvas, hole, settings, mode) {
   models.add(basket, basketShadow, shadow, reticle, dots, dotEdges)
   const trail = makeTrail(models, settings)
   const depth = new V()
-  let width, height, pin, activeDisc, discKey, heldYaw, previousTime
+  let width, height, pin, activeDisc, discKey, previousTime
   let elapsed = 0,
     ended = 0
   function draw({
@@ -557,6 +428,8 @@ export function createRenderer(canvas, hole, settings, mode) {
     dt = 1 / 60,
     index = 0,
     practice = false,
+    gesture,
+    replay,
     angle = 0,
     nose = 0,
     hyzer = 0,
@@ -567,6 +440,25 @@ export function createRenderer(canvas, hole, settings, mode) {
       pin.position.copy(basket.position)
       pin.position.y += 2.75
       models.add(pin, makeRings(hole, practice))
+    }
+    if (dt > 0.036) {
+      slowFrames++
+      fastFrames = 0
+      if (slowFrames >= 6) {
+        movingRatio = Math.max(Math.min(0.65, native), movingRatio * (dt > 0.08 ? 0.69 : 0.86))
+        slowFrames = 0
+      }
+    } else if (dt < 0.022) {
+      slowFrames = Math.max(0, slowFrames - 1)
+      if (++fastFrames > 100) {
+        movingRatio = Math.min(native, movingRatio * 1.14)
+        fastFrames = 0
+      }
+    }
+    const desired = flight?.done ? native : flight || gesture ? movingRatio : native
+    if (desired !== ratio) {
+      gpu.setPixelRatio(desired)
+      ratio = desired
     }
     if (canvas.clientWidth !== width || canvas.clientHeight !== height) {
       width = Math.max(1, canvas.clientWidth)
@@ -585,82 +477,40 @@ export function createRenderer(canvas, hole, settings, mode) {
     }
     elapsed += dt
     const { model, style, edgeMaterial } = activeDisc
+    activeDisc.update?.(flight, type, settings, dt)
     const pos = flight?.pos || lie
     const ground = terrain(hole, pos.x, pos.z)
     const reset = !flight || previousTime == null || flight.time < previousTime
     previousTime = flight?.time
-    const heading = degToRad(aim)
-    if (reset || settings.reduced) heldYaw = heading
-    // Keep the camera aligned through glancing impacts and fades without
-    // whipping around on a rebound. Reduced motion locks the throw bearing.
-    if (flight && !flight.landed && !settings.reduced && flight.vel) {
-      const delta = Math.atan2(flight.vel.x, flight.vel.z) - heldYaw
-      const arc = Math.atan2(Math.sin(delta), Math.cos(delta))
-      heldYaw += clamp(arc * (1 - Math.exp(-4 * dt)), -dt, dt)
-    }
-    const bob = settings.reduced ? 0 : 0.012 * Math.sin(elapsed * 2.7)
-    ended = flight?.done && !reset ? ended + dt : 0
-    const settled = flight?.scored
-      ? THREE.MathUtils.smoothstep(ended, 0, settings.reduced ? 0.01 : 0.36)
-      : 0
-    const altitude = flight
-      ? Math.max(pos.y, ground + (flight.rolling ? 0.179 : 0.037))
-      : pos.y + 1.15 + bob
-    model.position.set(pos.x, altitude, -pos.z)
-    const pitch = flight?.pitch ?? degToRad(angle + nose)
-    const roll = flight?.roll ?? degToRad(type === 'forehand' ? -hyzer : hyzer)
-    const spin = (flight?.spin || 0) * (settings.reduced ? 0.06 : 1)
-    model.rotation.set(pitch, -heldYaw, roll, 'YXZ')
-    if (flight) model.rotateY(-spin)
-    const swing = flight ? THREE.MathUtils.smoothstep(flight.time, 0, 0.48) : 0
-    const zoom = clamp(Number(settings.camera) || 1, 0.55, 1.8)
-    const viewDistance = lerp(1.96, 4.1 * zoom, swing)
-    const lift = lerp(0.49, 1.04 * zoom, swing)
-    const sinYaw = Math.sin(heldYaw),
-      cosYaw = Math.cos(heldYaw)
-    // The solver stops when the chains catch a throw. Let the visible disc
-    // settle in the tray while the suspended links swing from the impact.
-    chains.rotation.x = chains.rotation.z = 0
-    if (flight?.scored) {
-      const swingAmount = settings.reduced ? 0 : Math.exp(-5 * ended) * Math.sin(21 * ended) * 0.23
-      chains.rotation.set(swingAmount * cosYaw, 0, swingAmount * sinYaw)
-      model.position.set(pos.x - 0.29 * sinYaw, altitude - settled * 0.31, -pos.z + 0.29 * cosYaw)
-      model.rotation.set(pitch * (1 - settled), -heldYaw - spin, roll * (1 - settled), 'YXZ')
-    }
-    camera.position.set(pos.x - viewDistance * sinYaw, altitude + lift, -pos.z + viewDistance * cosYaw)
-    // Offset the setup by a shoulder width so a curved line is visible
-    // in perspective. Centre the chase camera smoothly as the disc leaves.
-    const gap = Math.hypot(pos.z - target.z, target.x - pos.x)
-    const shoulder =
-      Math.min(0.46, 0.31 * camera.aspect) * (1 - swing) * THREE.MathUtils.smoothstep(gap, 3, 23)
-    camera.position.x -= shoulder * cosYaw
-    camera.position.z -= shoulder * sinYaw
-    camera.position.y = Math.max(
-      camera.position.y,
-      terrain(hole, camera.position.x, -camera.position.z) + 1.45,
+    const motion = lens.draw(
+      { lie, aim, angle, nose, hyzer, disc, type, flight, dt, gesture, replay },
+      model,
+      elapsed,
+      width,
+      height,
     )
-    // A raised chase camera keeps the disc just below the middle of the frame
-    // and preserves space for the target and score HUD.
-    const depression = Math.atan2(camera.position.y - altitude, viewDistance)
-    const elevation = Math.atan2(target.y - ground, Math.max(0.1, gap))
-    const offset = lerp(0.12 + elevation * 0.72, 0.045, swing)
-    camera.rotation.set(-depression + offset, -heldYaw, 0, 'YXZ')
-    camera.updateMatrixWorld()
-    model.scale.setScalar(flight?.scored ? 0.16 : lerp(0.24, 0.185, swing))
+    const heldYaw = motion.yaw
+    ended = motion.settle
+    const altitude = model.position.y
+    const gap = Math.hypot(pos.z - target.z, pos.x - target.x)
     edgeMaterial.emissiveIntensity = style.intensity * 0.45 + (flight?.active?.speed ? 0.8 : 0)
+    const sinking = flight?.done && ['water', 'ravine'].includes(flight.surface)
+    shadow.visible = !!flight && !flight.scored && !sinking
+    model.visible = !sinking || ended < 0.23
+    if (sinking) model.position.y -= Math.min(0.8, ended * (flight.surface === 'water' ? 1.9 : 3.4))
     shadow.position.set(pos.x, ground + 0.042, -pos.z)
     shadow.rotation.x = Math.atan(terrain(hole, pos.x, pos.z + 0.5) - terrain(hole, pos.x, pos.z - 0.5))
-    shadow.material.opacity = clamp(0.4 - (altitude - ground) * 0.021, 0.11, 0.36)
+    shadow.rotation.z = Math.atan(terrain(hole, pos.x + 0.5, pos.z) - terrain(hole, pos.x - 0.5, pos.z))
+    shadow.scale.setScalar(clamp(0.76 + (altitude - ground) * 0.22, 0.76, 2.1))
+    shadow.material.opacity = clamp(0.59 - (altitude - ground) * 0.046, 0.12, 0.53)
     const planeScale = 2 * Math.tan(degToRad(camera.fov / 2))
     const pinDepth = -depth.copy(pin.position).applyMatrix4(camera.matrixWorldInverse).z
     pin.visible = pinDepth > 7 && depth.y / pinDepth < 0.25
-    pin.scale.setScalar((pinDepth * planeScale * clamp(height * 0.076, 35, 62)) / height)
+    pin.scale.setScalar((pinDepth * planeScale * clamp(height * 0.055, 27, 46)) / height)
     pin.material.opacity = clamp((pinDepth - 7) / 9, 0, 1)
-    reticle.visible = !flight && gap > 5
+    reticle.visible = !flight && gap > 5 && !preview?.length
     if (!flight) {
-      reticle.position
-        .set((shoulder * 3.6) / Math.max(5, gap + viewDistance), -0.015, -3.6)
-        .applyMatrix4(camera.matrixWorld)
+      reticle.position.set(0, 0.01, -3.6).applyMatrix4(camera.matrixWorld)
       reticle.scale.setScalar((3.6 * planeScale * clamp(height * 0.046, 22, 36)) / height)
     }
     if (hoop) {
@@ -670,18 +520,21 @@ export function createRenderer(canvas, hole, settings, mode) {
         hoop.aura.material.opacity = 0.25 + Math.sin(elapsed * 3) * 0.09
       }
     }
-    flag.rotation.y = hole.weather.wind.x < 0 ? Math.PI : 0
-    if (!settings.reduced) flag.rotation.y += 0.21 * Math.sin(elapsed * 5.5)
+    rig.update(dt, flight, elapsed, settings, camera, index + 1)
     updatePreview(dots, flight ? null : preview, camera, basket)
     dotEdges.count = dots.count
     trail(model, flight, style, heldYaw, reset, ended)
     scenery.update?.(camera, dt, flight, lie)
     weather.update(camera, dt, flight, lie)
+    fx.update(camera, dt, flight, model)
     gpu.render(scene, camera)
   }
   return {
     draw,
+    hit: lens.hit,
     dispose() {
+      hand.dispose()
+      fx.dispose()
       weather.dispose()
       scenery.dispose()
       disposeModels(models)

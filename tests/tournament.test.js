@@ -27,7 +27,7 @@ const player = { accountId: 'beck', skills: {}, discs: [disc, { ...disc, id: 'bo
 
 // A client signs up for one ticket and plays the actual seeded course using
 // the in-game recommendations. Send only controls, endpoints and penalties.
-function play(header, def, resetFirst = false) {
+function play(header, def, resetFirst = false, gesture = {}) {
   const { mode, preset } = header
   const round = makeRound(def, preset, mode)
   const holes = round.holes.map((hole, i) => {
@@ -38,7 +38,7 @@ function play(header, def, resetFirst = false) {
       const distance = Math.hypot(hole.basket.x - lie.x, hole.basket.z - lie.z)
       const type = distance <= 15 ? 'putt' : distance <= 35 ? 'approach' : 'backhand'
       const args = { hole, mode, lie, type, disc, seed: (hole.seed + count) >>> 0 }
-      const release = physics.suggest(args)
+      const release = { ...physics.suggest(args), ...gesture }
       release.aim = ((release.aim + 540) % 360) - 180
       const f = physics.createFlight({ ...args, ...release })
       const inputs = mode === 'frenzy' && !count ? [{ tick: 14, ability: 'speed' }] : []
@@ -150,6 +150,31 @@ test('Frenzy validates ability windows, cooldowns and order against the live sim
     assert.throws(() => host.submit('storm', altered))
   }
   assert.equal(host.submit('storm', log).mode, 'frenzy')
+})
+
+test('recorded wrist speed and off-axis wobble participate in the server replay', (t) => {
+  const { host, clock } = setup(t)
+  const header = host.issue({ ...player, mode: 'realistic', preset: 0 })
+  const log = play(header, daily, false, { spinFactor: 1.16, launchWobble: 0.18 })
+  clock.now += 180_000
+  for (const invalid of [
+    { spinFactor: 1.36 },
+    { spinFactor: 0.64 },
+    { spinFactor: null },
+    { launchWobble: -0.01 },
+    { launchWobble: 1.01 },
+    { launchWobble: NaN },
+  ]) {
+    const altered = structuredClone(log)
+    Object.assign(altered.holes[0][0], invalid)
+    assert.throws(() => host.submit(player.accountId, altered), /Invalid release/)
+  }
+  for (const key of ['spinFactor', 'launchWobble']) {
+    const altered = structuredClone(log)
+    delete altered.holes[0][0][key]
+    assert.throws(() => host.submit(player.accountId, altered), /Flight mismatch/)
+  }
+  assert.equal(host.submit(player.accountId, log).holes, 3)
 })
 
 test('best complete attempt per bracket, adjudication and reset penalties', (t) => {

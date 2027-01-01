@@ -1,36 +1,52 @@
 # Playthrough and economy checks
 
-Run `node tools/balance.js` from the repository root. This takes a few seconds on a development machine. It uses the game’s course generator, throw suggestions, fixed-step physics, XP, wallet, unlock and scoring functions. All profiles stay in memory.
+Run `node tools/balance.js` from the repository root. It uses the game’s course generator, throw suggestions, trajectory preview, fixed-step physics, XP, wallet, unlock and scoring functions. All profiles stay in memory.
 
 ## Can a new player finish?
 
 Each of 16 profiles starts with $100 and plays all 25 courses once, in order, on a single preset in one mode. The player buys one Basic egg in each new world and completes one 80% strength drill there. They throw only Skip, the guaranteed Common midrange. They never equip a random drop, spend Gems, claim achievements, activate a power, steer a disc or replay a course.
 
-The script uses the suggested shot with a backhand beyond 35 m, an approach between 15 and 35 m and a putt at 15 m or closer. Release timing varies with the hole seed. On the game’s −1 to +1 meter, the two runs sample errors up to ±0.25 and ±0.70. The script stops with the hole and shot history if a basket takes more than 20 throws. A single flight has a separate 30-second guard.
+The simulated player throws a backhand beyond 35 m, an approach between 15 and 35 m and a putt at 15 m or closer. For drives and approaches it checks the suggested bearing and offsets of 6° and 12° on both sides. It chooses the preview endpoint with the lowest combined distance to the basket and the fairway centre line. The preview ends early and omits gusts. After a penalty or less than 5 m of movement, a recovery approach aims for the fairway 18 m ahead, then sideways or 8 m back if still blocked. All throws count.
 
-**All 400 rounds finished.** Across 2,400 campaign holes the highest score was seven strokes including penalties. The sample includes 114 tornado, 142 hurricane and 56 blizzard holes. Every profile unlocked all five worlds and earned 25 first-clear Gems. After spending $500 on eggs, the four Beginner profiles finished with $1,561–$1,570.
+Release timing varies with the hole seed. On the game’s −1 to +1 meter, the two runs sample errors up to ±0.25 and ±0.70. Errors reduce spin and increase wobble. The script fails if a basket takes more than 20 throws or a flight reaches the 22-second emergency recovery limit.
+
+**All 400 campaign rounds finished.** Across 2,400 holes the highest score was 12 strokes including penalties. The sample includes 114 tornado, 142 hurricane and 56 blizzard holes. Every profile unlocked all five worlds and earned 25 first-clear Gems. After spending $500 on eggs, the four Beginner profiles finished with $1,476–$1,572.
 
 Here are the results for the wider ±0.70 release window. Score is relative to total par across all 25 rounds. Cash is gross earnings before egg purchases.
 
 | Mode | Preset | Holes | Throws | Penalties | Score | Cash | Estimated $/min |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Realistic | Beginner | 75 | 197 | 3 | −28 | $1,961 | 69.5 |
-| Realistic | Advanced | 125 | 347 | 6 | −41 | $4,921 | 98.6 |
-| Realistic | Expert | 175 | 548 | 17 | −27 | $9,650 | 124.7 |
-| Realistic | Championship | 225 | 803 | 34 | +21 | $18,776 | 170.2 |
-| Frenzy | Beginner | 75 | 195 | 3 | −30 | $1,970 | 69.6 |
-| Frenzy | Advanced | 125 | 347 | 7 | −40 | $4,939 | 98.3 |
-| Frenzy | Expert | 175 | 557 | 21 | −14 | $9,566 | 121.9 |
-| Frenzy | Championship | 225 | 815 | 47 | +46 | $18,734 | 167.5 |
+| Realistic | Beginner | 75 | 226 | 12 | +10 | $1,889 | 58.7 |
+| Realistic | Advanced | 125 | 404 | 19 | +29 | $4,648 | 80.3 |
+| Realistic | Expert | 175 | 630 | 33 | +71 | $9,203 | 102.9 |
+| Realistic | Championship | 225 | 939 | 80 | +203 | $17,670 | 136.8 |
+| Frenzy | Beginner | 75 | 230 | 11 | +13 | $1,876 | 56.5 |
+| Frenzy | Advanced | 125 | 420 | 28 | +54 | $4,582 | 75.0 |
+| Frenzy | Expert | 175 | 654 | 42 | +104 | $9,075 | 96.3 |
+| Frenzy | Championship | 225 | 950 | 83 | +217 | $17,600 | 131.8 |
 
 The time estimate adds four seconds per throw for setup and timing and six seconds per hole for reviewing the result to simulated flight time. All four mode and timing combinations earned more per modeled minute on each higher preset. Human players may spend much longer aiming or reading terrain. These results establish a playable path with free equipment. They cannot predict the experience of a particular player.
 
-The narrower ±0.25 release window improved the two Championship scores to −17 and −4. Beginner rounds remained forgiving at −50 and −48. Early tests with more generous pars and finer power suggestions had given three stars on every round. The updated settings leave more room for improvement.
+The narrower ±0.25 release window improved the two Championship scores to +60 and +93. The same profiles played Beginner at −29 and −31 respectively. The biggest gains came on Championship, where a precise release saved over half a stroke per hole on average.
+
+## How much does release quality matter?
+
+The putting check uses a fresh Skip on every Championship hole in both modes. A seeded bearing sets the lie on each green. Each distance uses the same direction of error across all three release windows. The following 4,050 throws start with the suggested putt and use the actual wind and basket collisions.
+
+| Range | Lies | Centered makes | ±0.25 makes | ±0.70 makes |
+| --- | ---: | ---: | ---: | ---: |
+| 3 m | 450 | 449 | 449 | 450 |
+| 7 m | 450 | 447 | 447 | 363 |
+| 12 m | 450 | 436 | 436 | 216 |
+
+Run `node --test tests/gesture-flight.test.js` for the pointer controls. These checks follow each gesture through its landing. On the calm practice field, a full draw followed by a straight 180-pixel swipe in 120 ms produced 82.25 m of carry. Slowing that swipe to 400 ms reduced carry to 79.22 m. Both left the hand at 23.6 m/s, with spin rates of 1,003 and 786 rpm. A 30-pixel sideways drift in either direction separated the two final lies by 12.7 m.
 
 ## Challenge and milestone checks
 
-- The three daily and five weekly courses active at 00:00 UTC on January 1, 2027 were each played from a fresh profile on all four presets in both modes with the wider release window. All 64 rounds, totaling 384 holes, finished in at most eight strokes per hole. None cleared a campaign course. This is a single rotation sample.
-- A separate fixture sets the Uncommon Monsoon disc and player skills to their earned level caps. On the final Championship tee of Eye of the Storm, a full-power backhand aimed 7° left with centered timing and a neutral nose reached 555 ft in Realistic (12° release, −8° hyzer) and 1,024 ft in Frenzy (18° release, 4° hyzer, Speed Boost on ticks 15 and 365). Each shot counted through first contact, avoided penalties and qualified for the highest listed distance award in its mode. These are precise examples, not typical distances. The fixture skips the time required to earn those levels.
+- The three daily and five weekly courses active at 00:00 UTC on January 1, 2027 were each played from a fresh profile on all four presets in both modes with the wider release window. All 64 rounds, totaling 384 holes, finished in at most 14 strokes per hole. None cleared a campaign course. This is a single rotation sample.
+- A separate check sets the Uncommon Monsoon disc and player skills to their earned level caps. Both Championship shots are full-power backhands with centered timing. Both landed in bounds and qualified for the highest listed distance award in their mode. Distances stop at first contact. The check skips the time required to earn those levels.
+  - **Realistic** reached 558 ft on Eye of the Storm, hole 4. Aim straight ahead with an 8° release, −18° hyzer and −2° nose.
+  - **Frenzy** reached 1,045 ft on Maelstrom, hole 9. Aim 3° left with a 10° release, 18° hyzer and a neutral nose. Trigger Speed Boost at 0.25 s and 3 s, then Glide Boost at 5.5 s.
 
 ## Gem supply
 
