@@ -92,7 +92,7 @@ try {
   await page.keyboard.press('Escape')
   await click('[data-do=hub]')
   assert.deepEqual((await state()).round.lie, checkpoint.lie)
-  console.log('Checkpoint, Frenzy practice, tornado and influence passed')
+  console.log('Checkpoint, Power Golf practice, tornado and influence passed')
   const before = await state()
   await page.goto(url + '?debug=1')
   await click('.dd-toggle')

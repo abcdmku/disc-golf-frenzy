@@ -252,7 +252,7 @@ function tournament(ctx, round) {
     <p class="ch-offline">${icon('CloudOff', 24)}
       <span><b>Local play · Unranked</b><br>Earn course bonuses here. Global rankings and placement prizes require a tournament server and are unavailable in this edition.</span>
     </p>
-    <h3>${cap(round.mode)} · Personal bests</h3>
+    <h3>${round.mode === 'frenzy' ? 'Power Golf' : 'Realistic'} · Personal bests</h3>
     <table>
       <thead><tr><th>Bracket</th><th>Holes</th><th>Shots</th><th>+/−</th></tr></thead>
       <tbody>${rows}</tbody>
@@ -300,7 +300,7 @@ function preview(ctx, round, board, hole) {
         ${['realistic', 'frenzy']
           .map(
             (m) => `
-          <button data-ch="mode-${m}" aria-pressed="${mode === m}">${icon(m === 'realistic' ? 'Disc' : 'Zap', 17)}${cap(m)}</button>
+          <button data-ch="mode-${m}" aria-pressed="${mode === m}">${icon(m === 'realistic' ? 'Disc' : 'Zap', 17)}${m === 'frenzy' ? 'Power Golf' : 'Realistic'}</button>
         `,
           )
           .join('')}

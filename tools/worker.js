@@ -29,7 +29,10 @@ self.addEventListener('fetch', (event) => {
   if (!urls.has(target)) return
   // Prefer a fresh document at the explicit play link, even if the
   // previous release is still active in another tab.
-  if (event.request.mode === 'navigate' && target === new URL('play.html', scope).href) {
+  if (
+    event.request.mode === 'navigate' &&
+    ['play.html', 'frenzy.html'].some((page) => target === new URL(page, scope).href)
+  ) {
     event.respondWith(
       fetch(event.request, { cache: 'no-cache' })
         .then(async (response) => {

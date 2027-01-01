@@ -1,0 +1,199 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { STEP, createRun, stepRun, trajectory } from '../src/arcade-physics.js'
+
+// Isolate individual hits without having to find a seed with that exact
+// encounter. All flight and collision steps use the production integrator.
+function track(options = {}, objects = []) {
+  const r = createRun(options)
+  r.objects = objects.map((o, i) => ({ id: i + 1, x: 0, y: 3.6, z: 0.15, r: 1, hit: false, ...o }))
+  r.nextRow = Infinity
+  return r
+}
+function advance(run, seconds, input = {}) {
+  for (let i = 0; i < Math.round(seconds / STEP) && !run.done; i++) {
+    stepRun(run, typeof input === 'function' ? input(run) : input)
+  }
+  return run
+}
+
+test('aim preview is read-only and agrees with the opening shot', () => {
+  const ready = createRun({ seed: 189, levels: { launch: 2 } })
+  const original = structuredClone(ready)
+  const settings = { angle: 31, aim: -8, power: 0.83 }
+  const path = trajectory(ready, settings)
+  assert.deepEqual(ready, original)
+  assert(path.length > 10)
+  const launched = createRun({ ...settings, seed: 189, levels: ready.levels })
+  for (const point of path) {
+    if (point.z >= 17) break
+    while (launched.z < point.z) stepRun(launched)
+    assert.deepEqual(point, { x: launched.x, y: launched.y, z: launched.z })
+  }
+  assert(path.at(-1).x < 0)
+})
+
+test('one fork advances the streak once, a miss breaks it and the best streak survives', () => {
+  const r = track({}, [
+    { type: 'hoop', row: 0, x: 7 },
+    { type: 'hoop', row: 0 },
+    { type: 'hoop', row: 1, z: 1.1 },
+    { type: 'hoop', row: 2, z: 2, x: 6 },
+    { type: 'hoop', row: 2, z: 2, x: -6 },
+    { type: 'hoop', row: 3, z: 3, y: 5 },
+  ])
+  r.fuel = 50
+  r.diveCooldown = 2
+  advance(r, 0.11)
+  assert.deepEqual(
+    r.events.map((e) => [e.type, e.points, e.combo]),
+    [
+      ['hoop', 200, 1],
+      ['hoop', 300, 2],
+      ['miss', 0, 0],
+      ['hoop', 200, 1],
+    ],
+  )
+  assert.equal(r.events[0].objectId, 2)
+  assert.equal(r.fuel, 74)
+  assert.equal(r.hoops, 3)
+  assert.equal(r.maxCombo, 2)
+  assert.equal(r.score, Math.floor(r.z) + 700)
+  assert(r.diveReady)
+  advance(r, 4.2, { boost: true })
+  assert.equal(r.combo, 0)
+})
+
+test('time spent burning fuel, steering and diving has distinct effects', () => {
+  const idle = advance(track(), 0.5)
+  const boost = advance(track(), 0.5, { boost: true })
+  const bank = advance(track(), 0.5, { steer: -1 })
+  assert(boost.y > idle.y && boost.z > idle.z && boost.fuel < 100)
+  assert.equal(boost.events.filter((e) => e.type === 'boost').length, 1)
+  assert(bank.x < -5)
+  advance(bank, 0.45, { steer: 1 })
+  assert(bank.vx > 0)
+  const slam = track()
+  stepRun(slam, { boost: true, dive: true })
+  assert(slam.diving && !slam.boosting)
+  assert.equal(slam.fuel, 100)
+  advance(slam, 0.3, { dive: true })
+  assert(slam.vy > 0 && !slam.diveReady)
+  assert.equal(slam.events.at(-1).extra, 'slam')
+  // Even with an immediate hoop recharge, do not repeat a held action.
+  slam.objects.push({ id: 80, type: 'hoop', x: slam.x, y: slam.y, z: slam.z + 0.1, r: 3 })
+  advance(slam, 0.2, { dive: true })
+  assert.equal(slam.events.filter((e) => e.type === 'dive').length, 1)
+  assert(slam.diveReady)
+  stepRun(slam, { dive: false })
+  stepRun(slam, { dive: true })
+  assert.equal(slam.events.filter((e) => e.type === 'dive').length, 2)
+})
+
+test('gadget hits are one-shot, including an accelerating warp through a ring', () => {
+  const hit = (type) => {
+    const run = track({}, [{ type }])
+    run.fuel = 20
+    run.vy = -8
+    stepRun(run)
+    assert.equal(run.events[0].type, type)
+    assert(run.objects[0].hit)
+    advance(run, 0.1)
+    assert.equal(run.events.length, 1)
+    return run
+  }
+  const bomb = hit('bomb')
+  const pad = hit('trampoline')
+  assert(bomb.vz > pad.vz && pad.vy > bomb.vy && bomb.vy > 14)
+  assert(hit('rocket').rocket > 0)
+  assert(hit('magnet').magnet > 4)
+  assert(hit('balloon').fuel > 20)
+  const warp = track({}, [{ type: 'portal' }, { type: 'hoop', z: 6, r: 2 }, { type: 'coin', z: 9 }])
+  advance(warp, 0.25)
+  assert(warp.portal > 0 && warp.z > 10)
+  assert.deepEqual(
+    warp.events.map((e) => e.type),
+    ['portal', 'hoop', 'coin'],
+  )
+  assert.equal(warp.coins, 1)
+})
+
+test('mystery boxes vary by seed, have stable contents and award the actual item', () => {
+  const seen = new Set()
+  for (let seed = 0; seed < 64; seed++) {
+    const reward = () => {
+      const r = track({ seed }, [{ type: 'box' }])
+      r.fuel = 0
+      return stepRun(r)
+    }
+    const r = reward()
+    const event = r.events[0]
+    assert.equal(event.points, 250)
+    assert.equal(event.extra, reward().events[0].extra)
+    seen.add(event.extra)
+    if (event.extra === 'jackpot') {
+      assert.equal(r.coins, 12)
+      assert.equal(r.fuel, 100)
+    } else if (event.extra === 'bomb') assert(r.vy >= 17)
+    else assert(r[event.extra] > 0)
+  }
+  assert.deepEqual(seen, new Set(['rocket', 'bomb', 'magnet', 'jackpot', 'portal']))
+})
+
+test('all four upgrades change play and the launch has a snapshot of the garage', () => {
+  const levels = { launch: 5, bounce: 5, boost: 5, magnet: 5 }
+  const stock = track({}, [{ type: 'coin', x: 4 }])
+  const pro = track({ levels }, [{ type: 'coin', x: 4 }])
+  levels.launch = 0
+  assert.equal(pro.levels.launch, 5)
+  assert(pro.vz > stock.vz)
+  for (const r of [stock, pro]) advance(r, 0.5, { boost: true })
+  assert(pro.fuel > stock.fuel)
+  assert.equal(pro.coins, 1)
+  assert.equal(stock.coins, 0)
+  for (const r of [stock, pro]) {
+    Object.assign(r, { y: 0.7, vy: -10, vz: 22 })
+    stepRun(r)
+  }
+  assert(pro.vz > stock.vz && pro.vy > stock.vy)
+})
+
+test('a saved burst can recover a skid but weak fuel cannot repeatedly restart the run', () => {
+  const r = track()
+  Object.assign(r, { y: 0.65, vy: 0, grounded: true, vz: 0.1, fuel: 12 })
+  stepRun(r, { boost: true })
+  assert(!r.done && !r.grounded && r.vz > 7)
+  advance(r, 5, (run) => ({ boost: run.grounded }))
+  assert(r.done && r.fuel < 6)
+})
+
+test('seeds and fixed-step control tapes reproduce the whole run, then freeze on finish', () => {
+  const play = () =>
+    advance(createRun({ seed: 53698 }), 120, (r) => ({
+      steer: Math.sin(r.tick * 0.02),
+      boost: r.y < 5 && !r.diving,
+      dive: r.y > 17,
+    }))
+  const r = play()
+  assert.deepEqual(r, play())
+  assert(r.hoops > 0 && r.coins > 0)
+  assert(r.done && r.grounded)
+  assert.equal(r.events.at(-1).type, 'finish')
+  assert.equal(r.score, Math.floor(r.z) + r.events.reduce((s, e) => s + e.points, 0))
+  const prev = structuredClone(r)
+  stepRun(r, { steer: -1, dive: true, boost: true })
+  assert.deepEqual(r, prev)
+})
+
+test('unattended launches, held thrust and repeated dive all settle at maximum upgrades', () => {
+  const levels = { launch: 5, bounce: 5, boost: 5, magnet: 5 }
+  for (let seed = 0; seed < 12; seed++) {
+    for (const input of [{}, { boost: true }, (run) => ({ dive: run.diveReady })]) {
+      const r = advance(createRun({ seed, levels }), 120, input)
+      assert(r.done)
+      assert(r.z >= 100 && r.peak < 35 && Math.abs(r.x) <= 13)
+      assert(r.fuel >= 0 && r.fuel <= 100)
+      assert(r.events.filter((e) => e.type === 'finish').length === 1)
+    }
+  }
+})

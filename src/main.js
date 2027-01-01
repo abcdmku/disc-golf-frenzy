@@ -125,7 +125,7 @@ function changeMode(mode) {
   save.mode = mode
   if (mode === 'realistic' && stats(save).cyborg) {
     equip(save, 'skip')
-    toast('Switched to Skip. Cyborg discs are for Frenzy only.')
+    toast('Switched to Skip. Cyborg discs are for Power Golf only.')
   }
   commit()
 }
@@ -152,7 +152,19 @@ async function go(next, data = {}) {
   routeData = data
   root.dataset.page = next
   setScene(next)
-  if (next === 'play') {
+  if (next === 'arcade') {
+    root.innerHTML = '<div class="home loading"><span>Loading the cannon…</span></div>'
+    try {
+      const { playArcade } = await import('./arcade.js')
+      if (token === navigation) cleanup = playArcade(ctx, data)
+    } catch (error) {
+      console.error(error)
+      if (token === navigation) {
+        go('home')
+        toast('Couldn’t open Frenzy. Reload the game and try again.')
+      }
+    }
+  } else if (next === 'play') {
     root.innerHTML = '<div class="home loading"><span>Walking to the tee…</span></div>'
     let module
     try {
@@ -194,9 +206,10 @@ function home() {
       <h1><img src="./logo.webp" alt="Disc Golf Frenzy" draggable="false" fetchpriority="high"></h1>
       <nav class="home-menu" aria-label="Main menu">
         <button class="home-choice primary" data-nav="start">${art('play')}<span>${save.round ? 'Continue' : 'Play'}</span>${icon('ChevronsRight')}</button>
-        <button class="home-choice" data-nav="bag">${art('bag')}<span>Disc bag</span>${icon('ChevronRight')}</button>
+        <button class="home-choice arcade-entry" data-nav="arcade">${art('rocket')}<span>Frenzy Arcade</span>${icon('ChevronsRight')}</button>
         <button class="home-choice" data-nav="challenges">${art('cup')}<span>Challenges</span>${icon('ChevronRight')}</button>
-        <button class="home-choice" data-nav="shop">${art('egg')}<span>Shop</span>${icon('ChevronRight')}</button>
+        <div class="home-pair"><button class="home-choice" data-nav="bag">${art('bag')}<span>Disc bag</span></button>
+        <button class="home-choice" data-nav="shop">${art('egg')}<span>Shop</span></button></div>
       </nav>
     </div>
     <div class="home-footer">
@@ -255,7 +268,9 @@ root.addEventListener('click', (e) => {
 })
 setupAudio(save.settings)
 applySettings()
-go('home')
+const launchArcade =
+  location.pathname.endsWith('/frenzy.html') || new URLSearchParams(location.search).has('frenzy')
+go(launchArcade ? 'arcade' : 'home', { back: 'home' })
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker
     .register('./sw.js')

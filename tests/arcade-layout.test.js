@@ -1,0 +1,80 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { populate } from '../src/arcade-layout.js'
+
+test('streamed rows are identical across tiny steps, large jumps and biome seams', () => {
+  const run = { seed: 0xabc01234, z: 0, objects: [] }
+  const list = run.objects
+  for (const z of [0, 0.1, 4.99, 5, 6.89, 27, 300, 302, 595, 600, 899.9, 900, 1100, 12001]) {
+    run.z = z
+    populate(run)
+    assert.equal(run.objects, list)
+    assert.deepEqual(list, populate({ seed: run.seed, z }))
+    assert(list[0].z >= z - 24)
+    assert(list.at(-1).z > z + 165)
+    assert(list.length <= 80)
+    assert.equal(list.length, new Set(list.map((o) => o.id)).size)
+  }
+  assert.notDeepEqual(list, populate({ seed: run.seed + 1, z: run.z }))
+})
+
+test('consumed items keep their state until discarded and never return', () => {
+  const run = { seed: 0, z: 0 }
+  const item = populate(run).find((o) => o.type === 'coin')
+  item.hit = true
+  run.z = item.z + 24
+  assert.equal(populate(run)[0], item)
+  assert(item.hit)
+  for (run.z += 0.1; run.z < 2000; run.z += 39) assert(populate(run).every((o) => o.id > item.id))
+})
+
+test('gates remain steerable, split routes stay clear and pickups do not overlap', () => {
+  const seen = new Set()
+  const radius = (o) => (o.type === 'hoop' ? o.r * 1.22 : o.r)
+  for (let seed = 0; seed < 64; seed++) {
+    const run = { seed, z: 0 }
+    let last
+    // Two full circuits per seed, including the return to the beach.
+    for (run.z = 0; run.z < 1800; run.z += 150) {
+      const objects = populate(run)
+      const hoops = objects.filter((o) => o.type === 'hoop')
+      for (let z = run.z; z < run.z + 150; z += 25) {
+        const row = hoops.filter((o) => o.z >= z && o.z < z + 25)
+        assert(row.length === 1 || row.length === 2)
+        const [main, fork] = row
+        if (fork) {
+          assert.equal(main.row, fork.row)
+          assert.equal(main.z, fork.z)
+        }
+        if (last) {
+          assert.equal(main.z - last.z, 25)
+          assert(Math.abs(main.x - last.x) <= 5)
+        } else {
+          assert.equal(main.x, 0)
+          assert.equal(main.y, 8)
+          assert(main.r >= 4)
+        }
+        last = main
+      }
+      for (let i = 0; i < objects.length; i++) {
+        const a = objects[i]
+        seen.add(a.type)
+        assert(Math.abs(a.x) <= 13 && a.y > 0 && a.y < 35)
+        if (a.type === 'hoop') {
+          assert(a.y > radius(a))
+          assert(Math.abs(a.x) + radius(a) <= 13)
+        }
+        for (let j = i + 1; j < objects.length; j++) {
+          const b = objects[j]
+          assert(a.z <= b.z)
+          if (b.z - a.z > 12) break
+          assert(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > radius(a) + radius(b))
+        }
+      }
+    }
+  }
+  assert.deepEqual(
+    seen,
+    new Set(['hoop', 'coin', 'trampoline', 'bomb', 'rocket', 'box', 'magnet', 'portal', 'balloon']),
+  )
+})

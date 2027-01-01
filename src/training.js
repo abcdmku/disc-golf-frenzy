@@ -353,7 +353,7 @@ export function practice(ctx) {
     <div class="tr-layout tr-range">
       <section class="panel stack">
         <div class="tr-between"><h2>Free flight</h2><span class="tag">${icon('Infinity', 17)} Unlimited throws</span></div>
-        <div class="tabs">${modes.map((m) => `<button>${title(m)}</button>`).join('')}</div>
+        <div class="tabs">${modes.map((m) => `<button>${m === 'frenzy' ? 'Power Golf' : 'Realistic'}</button>`).join('')}</div>
         <div class="tr-world-choice">
           <div class="tr-scenery"></div>
           <label>World

@@ -130,13 +130,13 @@ function flightStats(disc) {
 function label(disc) {
   return `<span class="kit-type">
     <span class="kit-rarity" style="--rarity:${rarityColor(disc.rarity)}">${disc.rarity}</span>
-    ${title(disc.type)}${disc.cyborg ? ' · Frenzy only' : ''}
+    ${title(disc.type)}${disc.cyborg ? ' · Power Golf only' : ''}
   </span>`
 }
 
 function spec(disc) {
   return `<p>${disc.weight} g · ${disc.stability} · ${WORLDS[disc.world].name}</p>
-    ${disc.cyborg ? '<p>Cyborg · Frenzy only. Influence costs drop 5% for Speed at level 1, Glide at 5 and Turn at 10.</p>' : ''}`
+    ${disc.cyborg ? '<p>Cyborg · Power Golf only. Influence costs drop 5% for Speed at level 1, Glide at 5 and Turn at 10.</p>' : ''}`
 }
 
 function guide(ctx) {
@@ -165,7 +165,7 @@ function discHero(save, disc, animating = false) {
 
 function gearUp(ctx, disc, refresh) {
   const { save } = ctx
-  if (!equip(save, disc.id)) return ctx.toast('Switch to Frenzy in the hub to equip a cyborg disc.')
+  if (!equip(save, disc.id)) return ctx.toast('Switch to Power Golf in the hub to equip a cyborg disc.')
   const progress = save.tutorial === 1 && !disc.starter
   if (progress) save.tutorial = 2
   const saved = ctx.commit()
@@ -176,7 +176,7 @@ function gearUp(ctx, disc, refresh) {
 }
 
 function equipButton(save, disc) {
-  if (!canEquip(save, disc)) return '<button class="btn" disabled>Frenzy only</button>'
+  if (!canEquip(save, disc)) return '<button class="btn" disabled>Power Golf only</button>'
   if (save.equipped === disc.id && (save.tutorial !== 1 || disc.starter)) {
     return '<button class="btn green" disabled>Equipped</button>'
   }
@@ -204,7 +204,7 @@ function purchaseResult(ctx, result, egg, refresh) {
       ${
         result.duplicate
           ? `<p>+${result.shards} ${result.shards === 1 ? 'shard' : 'shards'} · Spend 3 in your bag to level up a disc.</p>`
-          : `<p>${disc.name} is in your bag. ${!canEquip(save, disc) ? 'Switch to Frenzy in the hub to equip it.' : save.tutorial === 1 ? 'Equip it to start your first round.' : ''}</p>`
+          : `<p>${disc.name} is in your bag. ${!canEquip(save, disc) ? 'Switch to Power Golf in the hub to equip it.' : save.tutorial === 1 ? 'Equip it to start your first round.' : ''}</p>`
       }
       ${saved === false ? '<p class="kit-warning">This purchase only applies to this tab. Check browser storage or reload the latest save.</p>' : ''}
       <div class="row">
@@ -251,7 +251,7 @@ function showEgg(ctx, world, egg, refresh) {
         <thead><tr><th>Rarity</th><th>Disc</th><th>Odds</th><th>Shards</th></tr></thead>
         <tbody>${pool}</tbody>
       </table>
-      <p class="kit-fine">✓ Owned · Duplicates give shards.${items.some((d) => d.cyborg) ? ' * Frenzy only.' : ''}${tier === 2 ? ' Limited and Secret discs come only from Elite eggs.' : ''}</p>
+      <p class="kit-fine">✓ Owned · Duplicates give shards.${items.some((d) => d.cyborg) ? ' * Power Golf only.' : ''}${tier === 2 ? ' Limited and Secret discs come only from Elite eggs.' : ''}</p>
       <p class="kit-fine"><b>${pity === 9 ? 'Guarantee active' : pity + '/9 misses'}</b> · After 9 ${name} eggs below ${pityRarity} across all worlds, the next one gives ${pityRarity} or better. Odds above include this guarantee.</p>
       ${purchaseControls(save, world, price, 'Buy & open')}
     </div>`,

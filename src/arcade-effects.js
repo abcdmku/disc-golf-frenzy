@@ -1,0 +1,620 @@
+import * as T from 'three'
+
+const { sin, cos, PI, exp } = Math
+const { clamp, smoothstep } = T.MathUtils
+const V = T.Vector3
+const TAU = PI * 2
+const unit = (n) => clamp(n, 0, 1)
+const white = 0xfffce8,
+  gold = 0xffd71c,
+  coral = 0xff376f,
+  purple = 0xa442ff,
+  mint = 0x4effad,
+  blue = 0x1dcfff
+
+// First four entries use Kenney's Particle Pack stamps. Other shapes have
+// analytic contours so the effect keeps a crisp edge on a close fly-through.
+const LIGHT = 0,
+  FLARE = 1,
+  SMOKE = 2,
+  SPARK = 3,
+  RING = 4,
+  STAR = 5,
+  GLINT = 6,
+  CHIP = 7,
+  RAY = 8,
+  BLAST = 9
+const confetti = [gold, coral, mint, blue, white, purple]
+const skins = {
+  stock: [0x28fcff, 0x3871ff, 0xff499d],
+  donut: [0xff7fcd, 0xff3176, 0xffde5f],
+  pizza: [0xffcc3a, 0xff4a16, 0xffef81],
+  shark: [0x5ff7ff, 0x105efb, 0x44caff],
+  ufo: [0x7dffaf, 0x14c7bb, 0xc674ff],
+}
+const colors = {
+  launch: [white, gold, coral],
+  coin: [gold, white],
+  hoop: [mint, gold, white, blue],
+  boost: [gold, blue, white],
+  bounce: [gold, white],
+  slam: [0xff6829, gold, white],
+  dive: [coral, white, 0xff8134],
+  finish: confetti,
+  bomb: [0xff4513, 0xff9a0b, gold],
+  trampoline: [mint, blue, white],
+  rocket: [0xff572a, gold, white],
+  balloon: confetti,
+  box: confetti,
+  jackpot: [gold, white, 0xff9717],
+  portal: [purple, coral, blue],
+  magnet: [blue, white, mint],
+}
+
+function layer(name, geometry, config, order) {
+  const material = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+    ...config,
+  })
+  const mesh = new T.Mesh(geometry, material)
+  mesh.name = 'Frenzy • ' + name
+  mesh.frustumCulled = mesh.visible = false
+  mesh.renderOrder = order
+  return mesh
+}
+
+// World-aligned shockwaves, billboards, sparks and peripheral speed lines
+// use the same batch. Screen-space lines stay confined to the outer frame.
+function makeSprites() {
+  const capacity = 384
+  const geometry = new T.InstancedBufferGeometry()
+  geometry.setAttribute(
+    'position',
+    new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3),
+  )
+  geometry.setIndex([0, 1, 2, 0, 2, 3])
+  function channel(name) {
+    const attr = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
+      T.DynamicDrawUsage,
+    )
+    geometry.setAttribute(name, attr)
+    return attr
+  }
+  const centers = channel('anchor'),
+    sizes = channel('scaleSpin'),
+    tints = channel('tint')
+  const texture =
+    typeof document === 'undefined'
+      ? null
+      : new T.TextureLoader().load((import.meta.env?.BASE_URL ?? './') + 'arcade/effects/stamps.webp')
+  const riderView = new T.Vector4()
+  const mesh = layer(
+    'Fireworks',
+    geometry,
+    {
+      uniforms: { stamps: { value: texture }, riderView: { value: riderView } },
+      vertexShader: `
+      attribute vec4 anchor,scaleSpin,tint;
+      uniform vec4 riderView;
+      varying vec2 p,fromRider;
+      varying vec4 paint;
+      varying float kind;
+      void main(){
+        paint=tint;
+        kind=anchor.w;
+        p=position.xy;
+        float c=cos(scaleSpin.z), s=sin(scaleSpin.z);
+        vec2 d=mat2(c,s,-s,c)*(p*scaleSpin.xy);
+        if(scaleSpin.w>1.5) {
+          gl_Position=vec4(anchor.xy+d,0.,1.);
+          fromRider=vec2(2.);
+          return;
+        }
+        vec4 center=viewMatrix*vec4(anchor.xyz,1.);
+        if(center.z> -1.5){
+          gl_Position=vec4(2.,2.,0.,1.);
+          fromRider=vec2(2.);
+          return;
+        }
+        vec4 v=center;
+        if(scaleSpin.w>.5) v+=viewMatrix*vec4(d.x,0.,d.y,0.);
+        else v.xy+=d;
+        // Prevent a shockwave overtaking the camera from washing out the view.
+        paint.a*=smoothstep(1.5,4.7,-center.z);
+        gl_Position=projectionMatrix*v;
+        fromRider=(gl_Position.xy/max(.1,gl_Position.w)-riderView.xy)*riderView.zw;
+      }`,
+      fragmentShader: `
+      uniform sampler2D stamps;
+      varying vec2 p,fromRider;
+      varying vec4 paint;
+      varying float kind;
+      float fill(float dist){
+        float px=max(fwidth(dist)*.7,.009);
+        return 1.-smoothstep(-px,px,dist);
+      }
+      void main(){
+        vec4 color=paint;
+        vec2 a=abs(p);
+        float r=length(p);
+        if(kind<3.5){
+          vec2 cell=vec2(mod(kind,2.),1.-step(1.5,kind));
+          float texel=texture2D(stamps,(cell+.5+p*.485)*.5).r;
+          if(kind>1.5 && kind<2.5){
+            // Quantized smoke lobes give each puff a cel-shaded lit rim.
+            color.rgb*=.54+.55*smoothstep(.15,.31,texel+p.y*.13);
+            texel*=1.8;
+          }
+          color.a*=min(1.,texel*1.23);
+        }else if(kind<4.5){
+          float d=abs(r-.88);
+          color.a*=fill(d-.065)*.9+.1*fill(d-.12);
+          color.rgb=mix(color.rgb,vec3(1.),.68*fill(abs(r-.92)-.016));
+        }else if(kind<5.5){
+          float theta=mod(atan(p.x,p.y)+.62832,1.256637)-.62832;
+          float edge=r*(cos(theta)+2.12*abs(sin(theta)));
+          color.a*=fill(edge-.99);
+          color.rgb=mix(color.rgb*.16,color.rgb,fill(edge-.84));
+          color.rgb+=vec3(.68)*fill(edge-.63)*smoothstep(-.25,.38,p.y);
+        }else if(kind<6.5){
+          float d=sqrt(a.x)+sqrt(a.y);
+          color.rgb=mix(color.rgb,vec3(1.),fill(d-.76));
+          color.a*=fill(d-.96);
+        }else if(kind<7.5){
+          float d=max(a.x*.87+.16*a.y,a.y*.89+.12*a.x);
+          color.rgb*=1.-.47*step(.2,p.x+p.y*.47);
+          color.a*=fill(d-.91);
+        }else if(kind<8.5){
+          float edge=a.x+abs(p.y-.36)*.67;
+          color.a*=fill(edge-.91)*smoothstep(-1.,-.34,p.y);
+          color.rgb=mix(color.rgb,vec3(1.),.73*fill(edge-.53));
+        }else{
+          float theta=atan(p.x,p.y);
+          float rim=.65+.3*pow(abs(cos(6.*theta)),7.)+.047*sin(19.*theta);
+          float t=r/rim;
+          color.a*=fill(t-.98);
+          color.rgb=mix(color.rgb*.14,color.rgb,fill(t-.89));
+          color.rgb=mix(color.rgb,vec3(1.,.61,.025),fill(t-.72));
+          color.rgb=mix(color.rgb,vec3(1.,1.,.67),fill(t-.42));
+        }
+        // Keep the rider readable even when flying through a large detonation.
+        color.a*=.08+.92*smoothstep(.37,1.1,length(fromRider));
+        gl_FragColor=color;
+        #include <colorspace_fragment>
+      }`,
+    },
+    8,
+  )
+  const rgb = new T.Color()
+  function add(kind, x, y, z, w, h, spin, hex, opacity, plane = 0) {
+    if (geometry.instanceCount >= capacity || opacity <= 0.012 || w <= 0 || h <= 0) return
+    const i = geometry.instanceCount++
+    centers.setXYZW(i, x, y, z, kind)
+    sizes.setXYZW(i, w, h, spin, plane)
+    rgb.set(hex)
+    tints.setXYZW(i, rgb.r, rgb.g, rgb.b, unit(opacity))
+  }
+  return {
+    mesh,
+    add,
+    focus(camera, pos) {
+      riderView
+        .set(pos.x, pos.y, pos.z, 1)
+        .applyMatrix4(camera.matrixWorldInverse)
+        .applyMatrix4(camera.projectionMatrix)
+      const w = Math.max(0.1, riderView.w),
+        p = camera.projectionMatrix.elements
+      riderView.set(riderView.x / w, riderView.y / w, w / p[0], w / p[5])
+    },
+    begin() {
+      geometry.instanceCount = 0
+    },
+    end() {
+      mesh.visible = geometry.instanceCount > 0
+      if (mesh.visible) centers.needsUpdate = sizes.needsUpdate = tints.needsUpdate = true
+    },
+    dispose() {
+      texture?.dispose()
+    },
+  }
+}
+
+function makeRibbons() {
+  const geometry = new T.BufferGeometry()
+  const attribute = (name, n) => {
+    const a = new T.BufferAttribute(new Float32Array(768 * n), n).setUsage(T.DynamicDrawUsage)
+    geometry.setAttribute(name, a)
+    return a
+  }
+  const positions = attribute('position', 3),
+    tints = attribute('tint', 4),
+    edge = attribute('edge', 1)
+  const index = new T.BufferAttribute(new Uint16Array(768 * 3), 1).setUsage(T.DynamicDrawUsage)
+  geometry.setIndex(index)
+  const mesh = layer(
+    'Contrails',
+    geometry,
+    {
+      vertexShader: `
+      attribute vec4 tint;
+      attribute float edge;
+      varying vec4 paint;
+      varying float offset;
+      void main(){
+        paint=tint;
+        offset=edge;
+        vec4 v=viewMatrix*vec4(position,1.);
+        paint.a*=smoothstep(.8,3.,-v.z);
+        gl_Position=projectionMatrix*v;
+      }`,
+      fragmentShader: `
+      varying vec4 paint;
+      varying float offset;
+      void main(){
+        float d=abs(offset);
+        vec3 rgb=mix(paint.rgb,vec3(1.),.72*(1.-smoothstep(.12,.35,d)));
+        float alpha=.79*(1.-smoothstep(.44,.61,d))+.21*(1.-smoothstep(.44,1.,d));
+        gl_FragColor=vec4(rgb,alpha*paint.a);
+        #include <colorspace_fragment>
+      }`,
+    },
+    7,
+  )
+  let n, indices
+  function point(first, p, span, color, opacity) {
+    if (n + 2 > positions.count) return
+    if (!first) {
+      index.setXYZ(indices, n - 2, n - 1, n)
+      index.setXYZ(indices + 3, n - 1, n + 1, n)
+      indices += 6
+    }
+    for (let side = -1; side <= 1; side += 2) {
+      edge.setX(n, side)
+      positions.setXYZ(n, p.x + side * span.x, p.y + side * span.y, p.z + side * span.z)
+      tints.setXYZW(n++, color.r, color.g, color.b, opacity)
+    }
+  }
+  return {
+    mesh,
+    point,
+    begin() {
+      n = indices = 0
+    },
+    end() {
+      mesh.visible = indices > 0
+      if (mesh.visible) {
+        geometry.setDrawRange(0, indices)
+        positions.needsUpdate = tints.needsUpdate = edge.needsUpdate = index.needsUpdate = true
+      }
+    },
+  }
+}
+
+export function createEffects(scene, settings) {
+  const stamps = makeSprites(),
+    bands = makeRibbons()
+  scene.add(stamps.mesh, bands.mesh)
+  const draw = stamps.add
+  let active,
+    settle = 0,
+    launched = false,
+    now = 0,
+    density = 1,
+    heat = 0,
+    seed
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  const sample = (color) => color[Math.floor(random() * color.length)]
+  const point = new V(),
+    span = new V(),
+    tint = new T.Color(),
+    origin = new V()
+  const past = Array.from({ length: 64 }, () => new V())
+  let length = 0
+
+  // Pickups in the magnet's extended reach arc into the rider. Follow their
+  // path to the current disc position so steering cannot break the beam.
+  function attract(run, e, t) {
+    if (t >= 0.22 || (!run.magnet && !run.levels?.magnet)) return
+    for (const o of run.objects) {
+      if (o.id !== e.objectId) continue
+      const u = unit(t / 0.22)
+      let x, y, z
+      for (let i = 0; i <= 10; i++) {
+        const f = u * (u * 0.2 + (0.8 * i) / 10),
+          bend = sin(f * PI)
+        x = o.x + (origin.x - o.x) * f
+        y = o.y + (origin.y - o.y) * f + bend * 1.7
+        z = -o.z + (origin.z + o.z) * f
+        point.set(x, y, z)
+        span.set(0.026 + 0.064 * f, 0.08 * f, 0)
+        tint.setHex(i < 7 ? mint : gold)
+        bands.point(!i, point, span, tint, (1 - u) * 0.89)
+      }
+      const s = 0.26 + 0.11 * sin(u * PI)
+      draw(STAR, x, y, z, s, s, t * 8, gold, 1 - u * u)
+      draw(LIGHT, x, y, z, 1, 1, 0, gold, 0.67 * (1 - u))
+      return
+    }
+  }
+
+  // Reconstruct a burst from its seeded event age. A slow frame can skip
+  // across several pickups without losing any of their distinct signatures.
+  function burst(run, e, id) {
+    const t = now - e.time
+    if (t < 0 || t > 0.92) return
+    const type = e.type === 'box' ? e.extra || 'box' : e.extra === 'slam' ? 'slam' : e.type
+    const palette = colors[type]
+    if (!palette) return
+    const x = e.x,
+      y = e.y,
+      z = -e.z
+    seed = run.seed ^ Math.imul(0xa27c + id, 0x9e3779b1)
+    const coin = type === 'coin',
+      fire = type === 'bomb' || type === 'launch',
+      ground = type === 'bounce' || type === 'slam' || type === 'trampoline'
+    const flare = type === 'boost' || type === 'dive'
+    const boom = fire || type === 'slam'
+    const life = coin ? 0.37 : boom ? 0.71 : 0.57
+    const age = unit(t / life)
+    const rise = 1 - (1 - age) ** 3
+    const alpha = 1 - smoothstep(age, 0.19, 1)
+    const radius = coin ? 0.89 : boom ? 4.6 : ground ? 3.3 : 2.85
+    const r = 0.22 + radius * rise
+    const color = palette[0]
+    if (settings.reduced) {
+      draw(LIGHT, x, y, z, 0.9, 0.9, 0, color, alpha * 0.46)
+      return
+    }
+    if (coin) attract(run, e, t)
+    if (type === 'finish') return
+    if (!coin) {
+      draw(RING, x, ground ? 0.1 : y, z, r, r, t, color, alpha * 0.82, ground ? 1 : 0)
+      if (boom || type === 'portal') {
+        draw(RING, x, y, z, r * 0.72, r * 0.72, t, white, alpha * 0.67)
+      }
+    }
+    draw(LIGHT, x, y, z, r * 1.4, r * 1.4, 0, color, alpha * (coin ? 0.52 : 0.7))
+    if (boom) {
+      if (t < 0.28) {
+        const s = Math.min(1, t * 17 + 0.19) * (type === 'bomb' ? 2.14 : 1.55)
+        draw(BLAST, x, y, z, s, s, t * 1.5, 0xff3416, 0.9 * (1 - smoothstep(t, 0.09, 0.28)))
+      }
+      for (let i = 0; i < Math.ceil(8 * density); i++) {
+        const a = (TAU * i) / 8 + random() * 0.5
+        const size = 0.38 + rise * (0.4 + random() * 0.97)
+        const rad = rise * (1.64 + random() * 1.61)
+        draw(
+          SMOKE,
+          x + cos(a) * rad,
+          y + sin(a) * rad + t,
+          z + 0.8,
+          size,
+          size,
+          a,
+          fire ? 0xffceb9 : white,
+          0.8 * alpha,
+        )
+      }
+    }
+    const count = Math.round((coin ? 8 : flare ? 13 : boom ? 52 : type === 'hoop' ? 37 : 26) * density)
+    for (let i = 0; i < count; i++) {
+      const a = (TAU * (i + random())) / count
+      const c = cos(a),
+        s = sin(a)
+      const u = unit(age * (0.81 + random() * 0.64))
+      const d = radius * (1 - (1 - u) ** 2) * (0.49 + 0.94 * random())
+      const h = coin ? 0.04 : boom ? 0.12 : 0.09
+      const size = h * (0.65 + 1.3 * random())
+      const drift = coin ? 0.69 : 0.36 + random() * 0.54
+      const px = x + c * d + (run.x - x) * drift
+      const py = y + (ground ? Math.abs(s) : s) * d + 0.4 * t + (run.y - y) * drift - 5.5 * t * t
+      const pz = z - (run.z + z) * drift
+      const spin = i + t * (random() - 0.5) * 14
+      const opacity = 1 - smoothstep(u, 0.28, 1)
+      const style = coin
+        ? i % 2
+          ? STAR
+          : GLINT
+        : i % 5 === 0
+          ? STAR
+          : i % 3 === 0
+            ? GLINT
+            : boom || flare
+              ? RAY
+              : CHIP
+      const tint = sample(palette)
+      if (style === RAY) draw(RAY, px, py, pz, size * 0.53, size * 3.8, a - PI / 2, tint, opacity)
+      else if (style === CHIP)
+        draw(CHIP, px, py, pz, size * (0.21 + 0.53 * Math.abs(cos(spin))), size, spin, tint, opacity)
+      else draw(style, px, py, pz, size, size, style === STAR ? spin * 0.6 : 0.21, tint, opacity)
+    }
+  }
+
+  function streaks(run) {
+    if (settings.reduced || run.done) return
+    const power = unit((run.vz - 25) * 0.022 + heat * 0.68)
+    if (power < 0.04) return
+    const count = Math.round(58 * density)
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.3999632
+      const t = (now * (1.53 + power + 0.4 * sin(i)) + i * 0.3561) % 1
+      const c = cos(a),
+        s = sin(a)
+      const radial = (0.57 + 0.16 * sin(i * 7) + t * 0.88) / Math.max(Math.abs(c), Math.abs(s))
+      const w = (0.0026 + 0.0069 * power) * (0.75 + 0.38 * cos(i))
+      draw(
+        RAY,
+        radial * c,
+        radial * s,
+        0,
+        w,
+        (0.075 + 0.19 * power) * t,
+        a - PI / 2,
+        run.portal ? (i % 2 ? blue : coral) : i % 4 ? white : gold,
+        power * sin(t * PI) * 0.86,
+        2,
+      )
+    }
+  }
+
+  function wake(frame) {
+    const { run: r, skin } = frame
+    const color = skins[skin] ?? skins.stock
+    const fever = r.combo >= 3
+    const warp = r.portal > 0
+    const burn = r.rocket > 0 || r.boosting
+    const flying = unit(r.vz / 12) * (1 - smoothstep(settle, 0, 0.24))
+    if (!length || past[0].distanceToSquared(origin) > 0.018) {
+      const last = past[0]
+      const count = length ? clamp(Math.ceil(last.distanceTo(origin) / 0.19), 1, 36) : 1
+      for (let i = 1; i <= count; i++) {
+        const pos = past.pop()
+        pos.lerpVectors(last, origin, i / count)
+        past.unshift(pos)
+        length = Math.min(length + 1, past.length)
+      }
+    }
+    if (length < 2 || !flying) return
+    const max = settings.reduced ? 2.7 : 4.65 + 1.65 * heat + 0.9 * Number(fever)
+    for (let strand = -1; strand <= 1; strand++) {
+      if (settings.reduced && strand) continue
+      const core = !strand
+      let dist = 0
+      for (let i = 0; i < length; i++) {
+        if (i) dist += past[i - 1].distanceTo(past[i])
+        const u = unit(dist / max)
+        const wave = settings.reduced ? 0 : 0.23 * sin(dist * 1.37 - now * 10.8)
+        const radius = core ? 0.51 : 0.145
+        const w = radius * (1 - u * 0.8) * (1 + heat * 0.25)
+        const pivot = strand * (0.49 + 0.48 * u + wave * u) + wave * u * 0.51
+        point.copy(past[i])
+        point.x += pivot
+        point.y += 0.085 * strand - 0.085 + u * wave
+        span.set(w, w * (0.3 * strand + wave * u), 0)
+        if ((fever || warp) && !settings.reduced)
+          tint.setHSL((now * 0.6 + u * 0.5 + strand * 0.22 + 1) % 1, 0.97, 0.62)
+        else if (r.diving) tint.setHex(core ? coral : gold)
+        else if (burn) tint.setHex(core ? gold : strand === 1 ? coral : 0xff6b0a)
+        else tint.setHex(color[strand + 1])
+        bands.point(
+          !i,
+          point,
+          span,
+          tint,
+          flying * (1 - u * u) * (core ? 0.78 : 0.95) * (settings.reduced ? 0.51 : 1),
+        )
+        if (i % 9 === 2 && !core && !settings.reduced && density > 0.5) {
+          const size = 0.066 + 0.074 * heat
+          draw(
+            GLINT,
+            point.x + strand * 0.11,
+            point.y + 0.17 * sin(i + now * 11),
+            point.z,
+            size,
+            size,
+            u,
+            white,
+            (1 - u) * flying,
+          )
+        }
+        if (u >= 1) break
+      }
+    }
+    if (settings.reduced) return
+    if (burn) {
+      for (let side = -1; side <= 1; side += 2) {
+        const w = 0.57 + 0.12 * sin(now * 58 + side)
+        draw(
+          FLARE,
+          r.x + side * 0.39,
+          r.y - 0.39,
+          -r.z + 0.77,
+          w,
+          w * 1.12,
+          PI + side * 0.31,
+          0xffa620,
+          0.86,
+        )
+      }
+    }
+    if (warp) {
+      for (let i = 0; i < 4; i++) {
+        const u = (now * 3.1 + i * 0.25) % 1
+        const w = 0.98 + u * 3.8
+        draw(RING, r.x, r.y, -r.z + u * 4, w, w, 0, i % 2 ? purple : blue, (1 - u) * 0.49)
+      }
+    }
+    if (r.magnet > 0) {
+      const glow = smoothstep(r.magnet, 0, 0.35)
+      for (let pole = 0; pole < 2; pole++) {
+        const hue = pole ? blue : coral
+        tint.setHex(hue)
+        for (let i = 0; i <= 19; i++) {
+          const s = i / 19
+          const a = now * 5 + PI * (pole + s * 0.78)
+          point.set(r.x + 1.26 * cos(a), r.y - 0.13 + 0.38 * sin(a + 0.4), -r.z + 1.17 * sin(a))
+          span.set(0.056 * cos(a), 0.07, 0.056 * sin(a))
+          bands.point(!i, point, span, tint, s * glow)
+        }
+        draw(SPARK, point.x, point.y, point.z, 0.55, 0.48, -now * 5, hue, glow)
+        draw(GLINT, point.x, point.y, point.z, 0.17, 0.23, 0.1, white, glow)
+        draw(LIGHT, point.x, point.y, point.z, 0.69, 0.69, 0, hue, 0.7 * glow)
+      }
+    }
+  }
+
+  const launch = { type: 'launch', x: 0, y: 3.6, z: 0, time: 0 }
+  function update(frame) {
+    const { run, phase, dt } = frame
+    const playing = phase === 'flight' || phase === 'over'
+    density = unit(settings.particles ?? 1) * (settings.quality === 'low' ? 0.54 : 1)
+    if (run !== active || !playing) {
+      active = run
+      launched = false
+      length = settle = heat = 0
+    }
+    stamps.begin()
+    bands.begin()
+    if (playing && density > 0) {
+      if (run.done) settle += clamp(dt, 0, 0.125)
+      now = run.time + settle
+      if (!launched) {
+        past[0].set(0, 3.6, 0)
+        length = 1
+        launched = true
+      }
+      if (frame.disc?.position) origin.copy(frame.disc.position)
+      else origin.set(run.x, run.y, -run.z)
+      stamps.focus(frame.camera, origin)
+      let intensity = run.boosting || run.diving || run.rocket > 0 || run.portal > 0 ? 1 : 0
+      if (now < 0.92) burst(run, launch, -1)
+      for (let i = run.events.length - 1; i >= 0; i--) {
+        const e = run.events[i]
+        if (now - e.time > 0.92) break
+        if (e.type !== 'coin' && e.type !== 'miss')
+          intensity = Math.max(intensity, 1 - 2.5 * (now - e.time))
+        burst(run, e, i)
+      }
+      heat += (intensity - heat) * (1 - exp(-dt * 17))
+      wake(frame)
+      streaks(run)
+    }
+    stamps.end()
+    bands.end()
+  }
+  function dispose() {
+    stamps.dispose()
+    for (const m of [stamps.mesh, bands.mesh]) {
+      scene.remove(m)
+      m.material.dispose()
+      m.geometry.dispose()
+    }
+  }
+  return { update, dispose }
+}

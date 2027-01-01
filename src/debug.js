@@ -59,7 +59,7 @@ export function initDebug(ctx) {
         <label>Preset<select name="preset"></select></label>
         <label>Mode<select name="mode">
           <option value="realistic">Realistic</option>
-          <option value="frenzy">Frenzy</option>
+          <option value="frenzy">Power Golf</option>
         </select></label>
         <label>Weather<select name="weather"></select></label>
         <label>Disc<select name="disc"></select></label>

@@ -653,7 +653,7 @@ export function achievements(save) {
   )
   for (const mode of MODES) {
     const longest = save.stats[mode]?.longest ?? 0
-    const label = mode === 'realistic' ? 'Realistic' : 'Frenzy'
+    const label = mode === 'realistic' ? 'Realistic' : 'Power Golf'
     for (const [ft, cash, gems] of milestoneLadders.distance) {
       if (mode === 'realistic' && ft > 500) break
       const target = metric ? Number((ft * M_PER_FOOT).toFixed(2)) : ft

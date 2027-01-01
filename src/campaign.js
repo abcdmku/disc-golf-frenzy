@@ -20,9 +20,11 @@ const forecast = (round) =>
   [...new Set(round.holes.map((h) => h.weather.type))]
     .map((t) => `<span>${icon(weatherIcons[t], 19)} ${t}</span>`)
     .join(' ')
+const arcadeLink = () =>
+  `<button class="club-arcade bounce" data-nav="arcade">${art('rocket')}<span><strong>Frenzy Arcade</strong>Blast through hoops, chase distance and upgrade your cannon.</span>${icon('ChevronsRight', 28)}</button>`
 function modes(save) {
   return `<div class="mode-switch" aria-label="Game mode">
-  ${['realistic', 'frenzy'].map((mode, i) => `<button data-mode="${mode}" aria-pressed="${save.mode === mode}">${icon(i ? 'Zap' : 'Leaf')} ${mode}</button>`).join('')}</div>`
+  ${['realistic', 'frenzy'].map((mode, i) => `<button data-mode="${mode}" aria-pressed="${save.mode === mode}">${icon(i ? 'Zap' : 'Leaf')} ${i ? 'Power Golf' : 'Realistic'}</button>`).join('')}</div>`
 }
 const modeDescription = (mode) =>
   mode === 'realistic'
@@ -38,7 +40,7 @@ function wireModes(ctx, refresh) {
         refresh()
         if (mode === 'frenzy' && !ctx.save.seenFrenzy) {
           ctx.modal(
-            'Frenzy mode',
+            'Power Golf',
             `<div class="stack"><p>Each throw gives you 100 influence. Hold left or right to steer in flight. Fly through a glowing gate to recharge.</p>
       <p>Use the on-screen powers or keys 1–4 for speed, glide, turn and wind change. Watch for storm warnings.</p>
       <button class="btn gold" data-close>Got it</button></div>`,
@@ -86,6 +88,7 @@ export function hub(ctx) {
   ctx.screen(
     'Clubhouse',
     `<section class="club stack">
+    ${arcadeLink()}
     ${lesson(s)}
     <div class="club-grid">
       <div class="club-left stack">
@@ -96,7 +99,7 @@ export function hub(ctx) {
             <span>${WORLDS[round.world].name} · ${cp ? 'Hole ' + (cp.index + 1) + ' of ' + round.holes.length : 'Course ' + round.number}</span></div>
             <h2>${round.name}</h2>
             <div class="club-conditions">${forecast(round)}<span>${PRESETS[round.preset].name} · ${round.holes.length} holes · Par ${round.par}</span></div>
-            <div class="row"><button class="btn gold" data-action="first">${icon('Play')}${cp ? 'Resume ' + round.mode : 'Tee off'}</button>
+            <div class="row"><button class="btn gold" data-action="first">${icon('Play')}${cp ? (round.mode === 'frenzy' ? 'Resume Power Golf' : 'Resume Realistic') : 'Tee off'}</button>
             <button class="btn light" data-nav="worlds">${icon('Map')}Worlds & courses</button></div>
           </div>
         </article>
@@ -163,6 +166,7 @@ export function worlds(ctx, data = {}) {
   ctx.screen(
     'Worlds & courses',
     `<div class="tour stack">
+    ${arcadeLink()}
     <nav class="world-options">${WORLDS.map(
       (world, i) => `
       <button class="bounce" data-world="${i}" aria-pressed="${i === w}">

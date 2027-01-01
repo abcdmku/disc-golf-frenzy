@@ -1,0 +1,289 @@
+import * as T from 'three'
+import { createSky } from './arcade-sky.js'
+import { createTrack } from './arcade-track.js'
+import { createLand } from './arcade-land.js'
+import { createCannon } from './arcade-cannon.js'
+import { createLoot } from './arcade-loot.js'
+import { createGadgets } from './arcade-gadgets.js'
+import { createRider } from './arcade-skins.js'
+import { createEffects } from './arcade-effects.js'
+import { createWarpFX } from './arcade-warp-fx.js'
+import { createFlat } from './arcade-flat.js'
+import { trajectory } from './arcade-physics.js'
+
+const { clamp, lerp, smoothstep, degToRad, damp } = T.MathUtils
+const { sin, cos, hypot, atan2 } = Math
+const V = T.Vector3
+const impulse = {
+  bomb: 1,
+  box: 0.55,
+  trampoline: 0.6,
+  bounce: 0.28,
+  hoop: 0.15,
+  rocket: 0.65,
+  portal: 0.55,
+  dive: 0.22,
+}
+
+// The chase rig looks over the disc. Decouple vertical travel from pitch
+// so a sudden rebound never aims the camera straight up into empty sky.
+function createLens(settings) {
+  const camera = new T.PerspectiveCamera(60, 1, 0.1, 800)
+  const launch = new V(),
+    look = new V(),
+    start = new T.Quaternion(),
+    shake = new V(),
+    dir = new V()
+  let previous,
+    read = 0,
+    jolt = 0,
+    lead = 0,
+    rise = 0,
+    roll = 0,
+    drift = 0,
+    energy = 0,
+    settle = 0
+  function update(frame) {
+    const { run: r, dt, angle, aim, phase, power, clock } = frame
+    const aspect = camera.aspect
+    const phone = smoothstep(1 / aspect, 1, 2.1)
+    const reduced = settings.reduced
+    const size = lerp(1, 1.22, phone)
+    const launchFov = lerp(53, 68, phone)
+    if (previous !== r) {
+      previous = r
+      read = 0
+      lead = rise = roll = drift = energy = settle = 0
+      jolt = phase === 'flight' ? 0.39 : 0
+    }
+    const ready = phase === 'ready' || phase === 'charging'
+    const charge = phase === 'charging' && !reduced ? power : 0
+    const pan = !reduced && ready ? 0.18 * sin(clock * 0.63) : 0
+    launch.set(4.75 * (1 - 0.81 * phone) + pan, 6.6 + phone * 0.45, 9.4 * size + charge * 0.36)
+    look.set(0.28 + aim * 0.094, 4.58 + (angle - 21) * 0.042, -6.8)
+    camera.position.copy(launch)
+    camera.lookAt(look)
+    camera.fov = launchFov - charge * 2.1
+    if (!ready) {
+      start.copy(camera.quaternion)
+      const chase = smoothstep(r.time, 0, reduced ? 0.33 : 0.61)
+      const heat = r.done ? 0 : r.warp ? 1.25 : r.portal ? 1 : r.boosting || r.rocket ? 0.8 : 0
+      const speed = clamp((r.vz - 20) / 38, 0, 1)
+      const zoom = clamp(settings.camera || 1, 0.7, 1.35)
+      if (r.done) settle += dt
+      const stopped = smoothstep(settle, 0, 1.15)
+      const strength = reduced ? 0 : 1
+      energy = damp(energy, heat, 6, dt)
+      lead = damp(lead, r.vx * (0.036 + 0.018 * phone), 7, dt)
+      drift = damp(drift, r.vx * 0.026, 4.5, dt)
+      rise = damp(rise, clamp(-r.vy * 0.048 + r.y * 0.085, -0.43, 2.45), 8, dt)
+      roll = damp(roll, clamp(-r.vx * 0.004, -0.085, 0.085), 6, dt)
+      const tail = zoom * (7.85 + size * 0.7 + speed * 0.83 + energy * 0.72 - stopped * 1.7)
+      const lift = zoom * (2.87 + rise + phone * 0.57)
+      camera.position.set(r.x - drift, r.y + lift, -r.z + tail)
+      // Keep a little of the initial shoulder angle and hand off to chase.
+      // Start moving along Z immediately, clear the launch barrel smoothly.
+      camera.position.x = lerp(launch.x, camera.position.x, chase)
+      camera.position.y = lerp(launch.y, camera.position.y, chase)
+      camera.position.z = lerp(launch.z - r.z, camera.position.z, chase)
+      dir.set(r.x + lead * 0.62, r.y + tail * (0.14 - 0.052 * stopped), -r.z)
+      camera.lookAt(dir)
+      camera.quaternion.slerp(start, 1 - chase)
+      camera.rotateZ(roll * chase * strength)
+      camera.fov = lerp(
+        launchFov,
+        58 + phone * 12 + (speed * 7 + energy * 7) * strength - stopped * 6,
+        chase,
+      )
+      while (read < r.events.length) jolt = Math.max(jolt, impulse[r.events[read++].type] || 0)
+      if (!reduced && jolt > 0.015) {
+        shake.set(0.092 * sin(clock * 98), 0.088 * sin(clock * 131), 0.06 * cos(clock * 105))
+        camera.position.addScaledVector(shake, jolt)
+        jolt *= Math.exp(-10 * dt)
+      }
+    }
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+  }
+  return { camera, update }
+}
+
+function marker(scene) {
+  const dots = new T.InstancedMesh(
+    new T.SphereGeometry(1, 10, 6),
+    new T.MeshBasicMaterial({ color: 0xfffbd0 }),
+    32,
+  )
+  dots.frustumCulled = false
+  const icon = document.createElement('canvas')
+  icon.width = icon.height = 128
+  const c = icon.getContext('2d')
+  const grad = c.createRadialGradient(64, 64, 0, 64, 64, 64)
+  grad.addColorStop(0, '#131735c4')
+  grad.addColorStop(0.68, '#1511378c')
+  grad.addColorStop(1, '#25104400')
+  c.fillStyle = grad
+  c.fillRect(0, 0, 128, 128)
+  const shadow = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.MeshBasicMaterial({ map: new T.CanvasTexture(icon), transparent: true, depthWrite: false }),
+  )
+  shadow.rotation.x = -Math.PI / 2
+  const mat = new T.Matrix4()
+  scene.add(shadow, dots)
+  let key, path
+  return {
+    update({ run, angle, aim, power, phase, clock }) {
+      shadow.visible = phase === 'flight' || phase === 'over'
+      if (shadow.visible) {
+        shadow.position.set(run.x, 0.065, -run.z)
+        shadow.scale.setScalar(0.95 + Math.min(1.15, run.y * 0.075))
+        shadow.material.opacity = clamp(0.95 - run.y * 0.026, 0.25, 0.95)
+      }
+      dots.visible = !shadow.visible
+      if (!dots.visible) return
+      const id = [angle, aim, power, run.levels.launch, run.levels.drive, run.disc.id].join(',')
+      if (key !== id) {
+        key = id
+        path = trajectory(run, { angle, aim, power }).filter((p) => p.z > 1.2 && p.z < 19.5)
+      }
+      let count = 0,
+        prev = 0
+      for (const p of path) {
+        if (p.z - prev < 1.04 || count >= 32) continue
+        prev = p.z
+        const d = 0.081 + p.z * 0.0028
+        mat.makeScale(d, d, d).setPosition(p.x, p.y, -p.z)
+        dots.setMatrixAt(count++, mat)
+      }
+      dots.count = count
+      dots.instanceMatrix.needsUpdate = true
+    },
+    dispose() {
+      shadow.geometry.dispose()
+      shadow.material.map.dispose()
+      shadow.material.dispose()
+      dots.geometry.dispose()
+      dots.material.dispose()
+      dots.dispose()
+    },
+  }
+}
+
+export function createArcadeRenderer(canvas, settings) {
+  const low = settings.quality === 'low'
+  const context = canvas.getContext('webgl2', {
+    antialias: !low,
+    alpha: false,
+    powerPreference: 'high-performance',
+  })
+  if (!context) return createFlat(canvas, settings)
+  const gpu = new T.WebGLRenderer({ canvas, context })
+  const scene = new T.Scene()
+  scene.background = new T.Color(0x80deff)
+  scene.fog = new T.Fog(0xbce9ff, 75, 190)
+  const hemisphere = new T.HemisphereLight(0xfff9fe, 0xffd9f1, 1.72)
+  const sun = new T.DirectionalLight(0xfff3cb, 2.12)
+  const edge = new T.DirectionalLight(0xa0daff, 0.57)
+  edge.position.set(4, 5, -10)
+  sun.castShadow = gpu.shadowMap.enabled = !low
+  gpu.shadowMap.type = T.PCFSoftShadowMap
+  sun.shadow.mapSize.setScalar(1024)
+  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 26, bottom: -26, near: 0.4, far: 118 })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.normalBias = 0.032
+  sun.shadow.bias = -0.00023
+  sun.shadow.intensity = 0.59
+  scene.add(hemisphere, sun, sun.target, edge)
+  const lens = createLens(settings),
+    camera = lens.camera
+  const sky = createSky(scene, settings),
+    track = createTrack(scene, settings),
+    land = createLand(scene, settings)
+  const cannon = createCannon(scene, settings),
+    rider = createRider(scene, settings)
+  const layers = [
+    sky,
+    track,
+    land,
+    cannon,
+    rider,
+    marker(scene),
+    createGadgets(scene, settings),
+    createLoot(scene, settings),
+    createEffects(scene, settings),
+    createWarpFX(scene, settings),
+  ]
+  const model = rider.model
+  const from = new V(0, 4.7, 0.42)
+  let width,
+    height,
+    bank = 0,
+    pitch = 0,
+    previous
+  const native = Math.min(window.devicePixelRatio || 1, low ? 1 : 1.65)
+  let ratio = 0,
+    moving = native,
+    slow = 0,
+    fast = 0
+  function draw(frame) {
+    const { run: r, dt, phase, angle, aim } = frame
+    const ready = phase === 'ready' || phase === 'charging'
+    const w = Math.max(1, canvas.clientWidth),
+      h = Math.max(1, canvas.clientHeight)
+    if (dt > 0.035) {
+      slow++
+      fast = 0
+      if (slow >= 6) {
+        moving = Math.max(Math.min(0.64, native), moving * (dt > 0.078 ? 0.68 : 0.87))
+        slow = 0
+      }
+    } else if (dt < 0.021) {
+      slow = Math.max(0, slow - 1)
+      if (++fast >= 120) {
+        moving = Math.min(native, moving * 1.12)
+        fast = 0
+      }
+    }
+    const res = phase === 'flight' ? moving : native
+    if (ratio !== res || w !== width || h !== height) {
+      width = w
+      height = h
+      ratio = res
+      gpu.setDrawingBufferSize(w, h, res)
+      camera.aspect = w / h
+    }
+    lens.update(frame)
+    frame.camera = camera
+    frame.disc = model
+    if (previous !== r) {
+      previous = r
+      bank = 0
+      pitch = degToRad(angle)
+    }
+    if (ready) {
+      from.copy(cannon.socket(frame))
+      model.position.copy(from)
+      model.rotation.set(degToRad(angle), -degToRad(aim), 0, 'YXZ')
+    } else {
+      const travel = smoothstep(r.time, 0, 0.135)
+      model.position.set(r.x, r.y, -r.z).lerp(from, 1 - travel)
+      bank = damp(bank, clamp(-r.vx * 0.032, -0.62, 0.62), 10, dt)
+      pitch = damp(pitch, clamp(atan2(r.vy, Math.max(7, r.vz)) * 0.56, -0.76, 0.63), 12, dt)
+      model.rotation.set(pitch, -atan2(r.vx, Math.max(14, r.vz)) * 0.42, bank, 'YXZ')
+    }
+    const lightZ = Math.round((r.z + 9) / 2) * 2
+    sun.position.set(-20, 40, 16 - lightZ)
+    sun.target.position.set(0, 0, -lightZ)
+    for (const layer of layers) layer.update(frame)
+    gpu.render(scene, camera)
+  }
+  return {
+    draw,
+    dispose() {
+      for (const layer of layers.reverse()) layer.dispose()
+      sun.shadow.dispose()
+      gpu.dispose()
+    },
+  }
+}

@@ -653,7 +653,7 @@ export function play(ctx, round, resume = false, retry = false) {
     hud.inert = true
     modal.innerHTML = `<div class="g-sheet" role="dialog" aria-modal="true" aria-labelledby="g-title">
       <header class="g-row g-split">
-        <div>${label(`${title(mode)} · ${preset} · ${course}`)}
+        <div>${label(`${frenzy ? 'Power Golf' : 'Realistic'} · ${preset} · ${course}`)}
           <h1 id="g-title">${heading}</h1>
         </div>
         ${name === 'summary' ? '' : iconButton('close', 'X', 'Close')}
@@ -964,7 +964,7 @@ export function play(ctx, round, resume = false, retry = false) {
           const d = stats(save, id)
           const blocked = d.cyborg && !frenzy
           const badge = blocked
-            ? 'Frenzy only'
+            ? 'Power Golf only'
             : d.speed > speedLimit(shot.skills)
               ? 'High speed'
               : d.rarity

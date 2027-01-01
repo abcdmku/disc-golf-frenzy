@@ -110,7 +110,7 @@ export const SKILLS = {
   putting: { name: 'Putting', text: 'Tighten short releases by putting into the chains.' },
   approach: { name: 'Approach', text: 'Improve controlled approach shots by playing approaches.' },
   wind: { name: 'Wind reading', text: 'Play in a breeze to limit crosswind drift.' },
-  control: { name: 'Control', text: 'Throw in Frenzy to spend less influence on steering.' },
+  control: { name: 'Control', text: 'Throw in Power Golf to spend less influence on steering.' },
 }
 
 function model(

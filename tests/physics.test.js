@@ -52,8 +52,8 @@ test('Realistic ignores all in-flight input, excludes extreme conditions and cyb
   const forced = simulate({}, (f) => ({ steer: 1, ability: Object.keys(ABILITIES)[f.tick % 4] }))
   assert.deepEqual(forced, baseline)
   assert.equal(forced.influence, 0)
-  assert.throws(() => launch({ disc: { ...mid, cyborg: true } }), /Frenzy/)
-  assert.throws(() => launch({ hole: practiceHole(2, 100, 'tornado', 'frenzy') }), /Frenzy/)
+  assert.throws(() => launch({ disc: { ...mid, cyborg: true } }), /Power Golf/)
+  assert.throws(() => launch({ hole: practiceHole(2, 100, 'tornado', 'frenzy') }), /Power Golf/)
 })
 
 test('disc ratings, strength, spin, wind and release orientation shape flight', () => {
@@ -141,7 +141,7 @@ test('carry excludes skips, rolls and rebounds, and ice slides farther than sand
   assert(trap('ice').lie.z > trap('sand').lie.z + 2)
 })
 
-test('Frenzy powers have launch windows, durations, cooldowns, costs and distinct effects', () => {
+test('Power Golf powers have launch windows, durations, cooldowns, costs and distinct effects', () => {
   const normal = simulate(frenzy)
   for (const [key, info] of Object.entries(ABILITIES)) {
     const f = launch(frenzy)
@@ -165,7 +165,7 @@ test('Frenzy powers have launch windows, durations, cooldowns, costs and distinc
   }
 })
 
-test('Frenzy steering is bounded and cyborg upgrades and refills are capped', () => {
+test('Power Golf steering is bounded and cyborg upgrades and refills are capped', () => {
   const held = simulate(frenzy, () => ({ ability: 'speed', steer: 1 }))
   assert(held.influence < 0.001)
   assert(held.pos.x > simulate(frenzy).pos.x)

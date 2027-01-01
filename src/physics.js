@@ -116,8 +116,8 @@ export function createFlight({
   familiarity = 0,
   seed = hole.seed,
 }) {
-  if (mode !== 'frenzy' && disc.cyborg) throw new Error('Cyborg discs require Frenzy mode')
-  if (mode !== 'frenzy' && phases.has(hole.weather.type)) throw new Error('Storms require Frenzy mode')
+  if (mode !== 'frenzy' && disc.cyborg) throw new Error('Cyborg discs require Power Golf')
+  if (mode !== 'frenzy' && phases.has(hole.weather.type)) throw new Error('Storms require Power Golf')
   const putt = type === 'putt'
   const approach = type === 'approach'
   const hand = type === 'forehand' ? -1 : 1

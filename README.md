@@ -1,14 +1,30 @@
 # Disc Golf Frenzy
 
-[Play Disc Golf Frenzy](https://abcdmku.github.io/disc-golf-frenzy/play.html)
+[Play Frenzy Arcade](https://abcdmku.github.io/disc-golf-frenzy/frenzy.html) · [Play Disc Golf Frenzy](https://abcdmku.github.io/disc-golf-frenzy/play.html)
 
 A single-player 3D disc golf adventure for desktop and mobile browsers. Pick **Play** for the opening story and clubhouse. Your first $100 buys a Basic egg for $50. Skip and Pip are free starter discs, so you can always play a round.
 
-![Disc Golf Frenzy on the tee](docs/tee.webp)
+## Frenzy Arcade
+
+![The Frenzy stunt cannon on Splash Coast](docs/frenzy.webp)
+
+Launch as far as you can in one shot. Chain hoops for points, collect bolts and use bombs, trampolines, rockets, balloons, magnets, portals and mystery boxes to keep moving. You can start from the home screen or clubhouse without interrupting a golf round.
+
+- **Aim and fire.** Drag the view or use the sliders. Hold Launch or Space, then release in the green zone. A quick tap also fires.
+- **Fly.** Steer with A/D, the arrows, a drag or the onscreen buttons. Hold Boost or Space to climb. Hit Slam or S to dive for a rebound. Hoops refill fuel and recharge Slam.
+- **Jump.** Buy Warp Drive for 55 bolts. Flying, hoops and pickups charge it automatically. Hold Boost in the tunnel for a 50% slingshot bonus. A wormhole sends you 1.5 times the base range, a supernova twice as far. Both stack with the slingshot. Each jump lands you in a different part of the carnival.
+- **Upgrade.** The eight drive levels raise launch speed, top speed and jump range. Base jumps grow from 1,378 ft to 4,921,260 ft. Spend bolts on the Railgun, Super Spring, Afterburner and Tractor Beam or swap your disc for a donut, pizza, UFO or rocket-powered shark.
+- **Try again.** Retry repeats the same course. New run shuffles the layout. Distance, score, hoops and longest chain each have a personal best. Finished runs save bolts and records in this browser. Leaving mid-flight forfeits the run.
+
+![A level eight slingshot with Air Shark](docs/frenzy-warp.webp)
+
+On a standard gamepad, use the left stick to aim and steer, A to launch and boost, B to slam and Start to pause. Escape pauses on the keyboard.
 
 ## Playing a round
 
-1. In the clubhouse, choose Realistic or Frenzy. **Tee off** starts the suggested course. **Worlds & courses** lets you pick a course and a 3-, 5-, 7- or 9-hole preset.
+![Disc Golf Frenzy on the tee](docs/tee.webp)
+
+1. In the clubhouse, choose Realistic or Power Golf. **Tee off** starts the suggested course. **Worlds & courses** lets you pick a course and a 3-, 5-, 7- or 9-hole preset.
 2. Choose a disc and shot style. Drag the course horizontally to aim and vertically for loft. Open the map to check elevation and tap a line to the basket or a safe layup.
 3. **Flick the disc up** with a finger or mouse to throw at the selected power. To set power by hand, pull down first. The mint mark shows the selected power. A fast, straight flick adds spin. Finishing to one side pulls the shot that way. A crooked stroke adds wobble. You can also use **Throw** and select **Release** as the marker crosses the center of the meter.
 4. Land in the basket in as few strokes as possible. Sand slows landings, ice extends them, and water, ravines and out-of-bounds shots cost an extra stroke. After a bad lie, use Pause to return to your previous lie with a penalty.
@@ -24,7 +40,7 @@ A single-player 3D disc golf adventure for desktop and mobile browsers. Pick **P
 | Plan your line | M | Map button on screen |
 | Replay last throw | R | Y |
 | Pause | Esc | Start |
-| Frenzy powers in flight | 1 / 2 / 3 / 4 | A / B / X / Y |
+| Power Golf powers in flight | 1 / 2 / 3 / 4 | A / B / X / Y |
 
 Touch controls are on the course. Change bindings in **Settings → Keyboard controls**. Standard gamepad support was tested with simulated inputs. Use the D-pad and A in round dialogs.
 
@@ -32,7 +48,7 @@ Tap the eye to switch between following the disc and watching from your lie. Use
 
 A right-handed backhand on a neutral disc typically turns right at high speed, then fades left. A forehand reverses the spin. Try the same line with a higher nose angle, a different bank or a slower flick. Check the launch speed, RPM, carry and height in the review.
 
-Realistic locks the trajectory at release. In Frenzy, spend up to 100 influence per throw on steering and timed powers. A gate can refill 30. Skills, discs and the wallet are shared. Records and distance awards stay separate by mode.
+Realistic locks the trajectory at release. In Power Golf, spend up to 100 influence per throw on steering and timed powers. A gate can refill 30. Skills, discs and the wallet are shared. Records and distance awards stay separate by mode.
 
 | Power | Cost before perks | Duration | Cooldown |
 | --- | ---: | ---: | ---: |
@@ -61,6 +77,9 @@ npx playwright install chromium
 npm run build
 npm run smoke
 node tools/check-play.mjs
+node tools/arcade-smoke.mjs
+node tools/warp-smoke.mjs
+node tools/arcade-balance.mjs
 node tools/audio-smoke.js
 node tools/feedback-smoke.mjs
 node tools/throw-smoke.mjs
@@ -69,20 +88,23 @@ npm run preview
 
 The production smoke test runs under a project subpath. It checks the offline cache, first egg, equipment, remapping, 3D throw, checkpoint reload, tornado practice, ability cost, debug isolation and mobile challenge layout. To check the deployed site, set `GAME_URL` to its full URL with a trailing slash before running `npm run smoke`.
 
+The arcade smoke test checks a launch, a purchase, saved-round isolation and offline reload. The warp test opens a fresh browser profile with test bolts, buys all eight drive levels and Air Shark, reloads and flies through a slingshot. Set `TOUCH=1` for emulated touch, `FLAT=1` to disable WebGL or `CAPTURE=1` to write screenshots to `.tmp/`. The [arcade balance report](docs/arcade-balance.md) describes the simulated upgrade paths.
+
 The throw test plays the first hole, including tap-to-aim, a canceled grab, a drive, shot review, replay, a direct flick putt and the next tee. Set `TOUCH=1` for emulated touchscreen input and `CAPTURE=1` to save verification images in `.tmp/`.
 
-**Manual smoke test.** Play Clover Run, save after hole one and reload. Resume, finish the round and check the wallet, scorecard and profile. Play the same course in Frenzy, steer and boost. Check both personal bests. Replay a daily challenge and confirm the one-time bonus only posts once. Test a tornado at the practice range with the siren muted.
+**Manual smoke test.** Play Clover Run, save after hole one and reload. Resume, finish the round and check the wallet, scorecard and profile. Play the same course in Power Golf, steer and boost. Check both personal bests. Replay a daily challenge and confirm the one-time bonus only posts once. Test a tornado at the practice range with the siren muted.
 
 ## Publishing and saves
 
 The source branch is `main`. Run `npm run deploy` with write access to publish the compiled site to the `gh-pages` branch. GitHub Pages serves its root directory. Pushing source alone does not change the live game.
 
-A production service worker caches the game, scenery and sound after an online visit. The direct `play.html` link requests the current build when online and falls back to its cached copy. Close existing game tabs to let a downloaded update activate. Browser storage holds one local profile, a backup and the latest settled lie. Clearing site data erases progress. Avoid simultaneous play in multiple tabs. A stale tab is prevented from overwriting newer progress.
+A production service worker caches the game, scenery and sound after an online visit. The direct `play.html` and `frenzy.html` links request the current build online and fall back to cached copies offline. Close existing game tabs to let a downloaded update activate. Browser storage holds one local profile, a backup and the latest settled lie. Clearing site data erases progress. Avoid simultaneous play in multiple tabs. A stale tab is prevented from overwriting newer progress.
 
 Three daily courses reset at 00:00 UTC. Five weekly courses reset Monday at 00:00 UTC. The local game uses the device clock. The **Tournament** tab shows local records and explains placement rules. Global ranking, shared accounts and real-money payments are unavailable in this release.
 
 ## Development notes
 
+- [Frenzy Arcade physics and progression](docs/arcade-balance.md), [launcher](public/arcade/cannon/CREDITS.txt), [track](docs/arcade-track.md), [islands](docs/arcade-land.md), [sky](docs/arcade-sky.md), [gadgets](docs/arcade-gadgets.md), [hoops and bolts](docs/arcade-loot.md), [riders](docs/arcade-skins.md), [effects](docs/arcade-effects.md) and [sound](docs/arcade-sound.md)
 - [Implementation checklist, known limits and data formats](docs/implementation.md)
 - [Balance and clearability simulations](docs/balance.md)
 - [Example save](docs/example-save.json)

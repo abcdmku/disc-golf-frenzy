@@ -66,11 +66,12 @@ export function guide(ctx) {
   ctx.modal(
     'How to play',
     `<section class="stack">
+    <div><h3>Frenzy Arcade</h3>Hold Launch to charge your cannon, then release. Steer for hoops, scoop up bolts and hit bombs for airtime. Hold Boost to climb or use Slam to bounce. Spend bolts on Warp Drive to jump between worlds. Hold Boost in a tunnel for 50% more distance.</div>
     <div><h3>Reach the basket</h3>Take as few throws as possible. Every stroke counts, including a penalty for water, ravines and out of bounds. Any completed round advances the campaign.</div>
     <div><h3>Aim and shape</h3>Drag the course left or right to aim and up or down to adjust loft. Tap the map or press ${key('KeyM')} to measure distance and elevation. The dots estimate the start of your flight. The wind arrow points downwind.</div>
     <div><h3>Throw</h3>Flick the disc straight up to use the selected power. To set power by hand, pull down first. The mint mark shows your original setting. A faster flick adds spin. A crooked stroke adds wobble.</div>
     <div><h3>Meter and replay</h3>Use ↑ and ↓ for power. Tap Throw or press ${key('Space')} twice, aiming for the center of the meter on the second tap. Tap the eye for a different camera. Press ${key('KeyR')} for replay or Esc to pause.</div>
-    <div><h3>Frenzy</h3>In flight, steer with the arrows and use ${[1, 2, 3, 4].map((i) => key('Digit' + i)).join(' / ')} for speed, glide, turn or wind. Collect gates to replenish influence. Realistic mode locks the flight on release.</div>
+    <div><h3>Power Golf</h3>In flight, steer with the arrows and use ${[1, 2, 3, 4].map((i) => key('Digit' + i)).join(' / ')} for speed, glide, turn or wind. Collect gates to replenish influence. Realistic mode locks the flight on release.</div>
     <button class="btn gold" data-close>Got it</button></section>`,
   )
 }

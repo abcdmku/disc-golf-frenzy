@@ -5,7 +5,7 @@ import { CATALOG, SKILLS, skillLevels, stats } from './discs.js'
 import { discImage } from './cosmetics.js'
 
 const tabs = { career: 'Career', records: 'Records', awards: 'Awards', wallet: 'Wallet' }
-const modes = { realistic: 'Realistic', frenzy: 'Frenzy' }
+const modes = { realistic: 'Realistic', frenzy: 'Power Golf' }
 const kinds = { campaign: 'Campaign', daily: 'Daily', weekly: 'Weekly' }
 const categories = ['Achievements', 'Milestones', 'Collections', 'Challenges']
 const rowsPerPage = 16
@@ -408,8 +408,8 @@ function awardsView(ctx, state, awards) {
     </div>
     <p class="muted">Each award pays once. Daily and weekly course bonuses reset separately.</p>
     <details class="pf-info">
-      <summary>Distance rules</summary><p>${distanceRule} Realistic and Frenzy have separate awards.
-        Only Frenzy allows powers and cyborg discs.</p>
+      <summary>Distance rules</summary><p>${distanceRule} Realistic and Power Golf have separate awards.
+        Only Power Golf allows powers and cyborg discs.</p>
     </details>
     <div class="pf-awards">${pageRows(list, state.page)
       .map((a) => awardCard(ctx, a))
