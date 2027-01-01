@@ -1,0 +1,82 @@
+# Disc Golf Frenzy
+
+[Play Disc Golf Frenzy](https://abcdmku.github.io/disc-golf-frenzy/)
+
+A single-player 3D disc golf adventure for desktop and mobile browsers. Pick **Play** for the opening story and clubhouse. Your first $100 buys a Basic egg for $50. Skip and Pip are free starter discs, so you can always play a round.
+
+![Disc Golf Frenzy on the tee](docs/tee.webp)
+
+## Playing a round
+
+1. In the clubhouse, choose Realistic or Frenzy. **Tee off** starts the suggested course. **Worlds & courses** lets you pick a course and a 3-, 5-, 7- or 9-hole preset.
+2. Choose a disc and shot style. Drag to aim, adjust power and release angle, then select **Throw**. Select **Release** when the marker reaches the center. The dotted line shows an approximate starting path.
+3. Land in the basket in as few strokes as possible. Sand slows landings, ice extends them, and water, ravines and out-of-bounds shots cost an extra stroke. After a bad lie, use Pause to return to your previous lie with a penalty.
+4. Finish all five courses in a world to open the next one. Any score, mode or preset counts. The clubhouse resumes your most recent saved round. Practice has a separate tee and leaves that checkpoint alone.
+
+| Action | Keyboard | Standard gamepad in a round |
+| --- | --- | --- |
+| Aim or steer | A / D or left / right | Left stick horizontally |
+| Power | W / S or up / down | Left stick vertically |
+| Lower or raise release angle | Q / E | Bumpers |
+| Start timing, then release | Space or Enter twice | A twice |
+| Disc or shot style | Select the disc or style control | B or X |
+| Replay last throw | R | Y |
+| Pause | Esc | Start |
+| Frenzy powers in flight | 1 / 2 / 3 / 4 | A / B / X / Y |
+
+Touch controls are on the course. Change bindings in **Settings → Keyboard controls**. Standard gamepad support was tested with simulated inputs. Use the D-pad and A in round dialogs.
+
+Realistic locks the trajectory at release. In Frenzy, spend up to 100 influence per throw on steering and timed powers. A gate can refill 30. Skills, discs and the wallet are shared. Records and distance awards stay separate by mode.
+
+| Power | Cost before perks | Duration | Cooldown |
+| --- | ---: | ---: | ---: |
+| Speed | 35 | 0.65 s | 2.6 s |
+| Glide | 30 | 1.8 s | 3.4 s |
+| Turn | 20 | 1.3 s | 2 s |
+| Wind | 25 | 2.2 s | 3.5 s |
+
+Activate powers while airborne from 0.1 to 9 seconds after release. Cyborg perks lower costs for Speed at level 1, Glide at 5 and Turn at 10. Weather notices appear on screen even with audio muted.
+
+## Run and test
+
+Use Node 24 and npm. Vite builds static files with relative URLs, including a separate 3D gameplay bundle. Three.js renders the course over WebGL2. A Canvas map supports devices without WebGL2. Plain JavaScript modules keep the same fixed-step simulation available to the game and Node tests.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local URL Vite prints. For an isolated test session, append `?debug=1` and use the Debug button or F2. The test panel changes weather, courses, gear and currency, and can inspect live flights. It never writes to the normal profile.
+
+```sh
+npm test
+node tools/balance.js
+npx playwright install chromium
+npm run build
+npm run smoke
+node tools/check-play.mjs
+node tools/audio-smoke.js
+npm run preview
+```
+
+The production smoke test runs under a project subpath. It checks the offline cache, first egg, equipment, remapping, 3D throw, checkpoint reload, tornado practice, ability cost, debug isolation and mobile challenge layout. To check the deployed site, set `GAME_URL` to its full URL with a trailing slash before running `npm run smoke`.
+
+**Manual smoke test.** Play Clover Run, save after hole one and reload. Resume, finish the round and check the wallet, scorecard and profile. Play the same course in Frenzy, steer and boost. Check both personal bests. Replay a daily challenge and confirm the one-time bonus only posts once. Test a tornado at the practice range with the siren muted.
+
+## Publishing and saves
+
+The source branch is `main`. Run `npm run deploy` with write access to publish the compiled site to the `gh-pages` branch. GitHub Pages serves its root directory. Pushing source alone does not change the live game.
+
+A production service worker caches the game, scenery and sound after an online visit. Close existing game tabs to let a downloaded update activate. Browser storage holds one local profile, a backup and the latest settled lie. Clearing site data erases progress. Avoid simultaneous play in multiple tabs. A stale tab is prevented from overwriting newer progress.
+
+Three daily courses reset at 00:00 UTC. Five weekly courses reset Monday at 00:00 UTC. The local game uses the device clock. The **Tournament** tab shows local records and explains placement rules. Global ranking, shared accounts and real-money payments are unavailable in this release.
+
+## Development notes
+
+- [Implementation checklist, known limits and data formats](docs/implementation.md)
+- [Balance and clearability simulations](docs/balance.md)
+- [Example save](docs/example-save.json)
+- [Tournament validation and settlement library](docs/tournaments.md)
+- [Development checkout simulator](docs/sandbox.md)
+- [3D models and textures](docs/scenery-assets.md), [music and field recordings](docs/audio.md), [menu art](docs/art.md) and [story illustrations](docs/story-art.md)
+- [Third-party notices](public/licenses/) for Three.js (MIT), Lucide (ISC and MIT), and Lilita One, Bangers and Nunito (SIL Open Font License). The downloadable nature models and field recordings are CC0. Artwork, disc designs, soundtrack and designed game cues were created for this project.

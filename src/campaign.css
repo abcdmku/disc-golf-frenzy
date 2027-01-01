@@ -1,0 +1,413 @@
+.lesson {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  background: linear-gradient(105deg, #fff4c3, #fffdf2);
+  padding: 14px 20px;
+}
+.lesson .lesson-num {
+  font: 1.5rem var(--display);
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--ink);
+  color: var(--gold);
+}
+.lesson .btn {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.lesson button.muted {
+  text-decoration: underline;
+  font-size: 0.88rem;
+}
+.club-grid,
+.tour-grid,
+.preferences {
+  display: grid;
+  grid-template-columns: minmax(0, 1.54fr) minmax(0, 1fr);
+  gap: 20px;
+}
+.club-grid {
+  margin-top: 5px;
+}
+.club-course,
+.world-options button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 0;
+  display: flex;
+  align-items: end;
+  color: white;
+}
+.club-course {
+  min-height: 320px;
+}
+.club-course .landscape,
+.world-options .landscape {
+  z-index: -2;
+}
+.club-course:after,
+.world-options button:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 16%, #061f41d9 83%);
+  z-index: -1;
+}
+.club-over {
+  padding: clamp(16px, 2.5vw, 32px);
+  text-shadow: 0 2px 3px #122b47;
+}
+.club-over h2 {
+  font-size: clamp(2.6rem, 4vw, 3.7rem);
+  margin: 9px 0 5px;
+}
+.club-over .tag {
+  background: var(--gold);
+  color: var(--ink);
+  text-shadow: none;
+  text-transform: uppercase;
+}
+.club-conditions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  text-transform: capitalize;
+}
+.club-over .club-conditions {
+  margin-bottom: 22px;
+}
+.club-left {
+  grid-template-rows: 1fr auto;
+}
+.club-right {
+  grid-template-rows: auto 1fr auto;
+}
+.club-disc,
+.club-event {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  text-align: left;
+}
+.club-disc img {
+  width: 24%;
+  max-width: 98px;
+  filter: drop-shadow(0 3px 3px #102b4944);
+}
+.club-disc .display {
+  display: block;
+  font-size: 1.6rem;
+}
+.club-flight {
+  display: flex;
+  gap: 12px;
+  font-size: 0.8rem;
+  text-align: center;
+}
+.club-flight b {
+  display: block;
+  font-size: 1.04rem;
+}
+.club-disc > svg:last-child,
+.club-event > svg:last-child {
+  margin-left: auto;
+}
+.club-links,
+.preferences {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.club-links .panel {
+  padding: 14px 8px;
+}
+.club-links .panel > svg {
+  width: 36px;
+  height: 36px;
+  color: var(--blue);
+  margin-bottom: 5px;
+}
+.club-links .panel > span {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.club-event {
+  background: linear-gradient(120deg, #163e71, #1660a7);
+  color: #fff;
+  padding: 16px 22px;
+}
+.club-event .item-art {
+  width: 48px;
+}
+.club-mode {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px;
+}
+.mode-switch {
+  display: flex;
+  padding: 4px;
+  background: #e4f0fa;
+  border: 2px solid var(--ink);
+  border-radius: 15px;
+}
+.mode-switch button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: 1.1rem var(--display);
+  text-transform: uppercase;
+  flex: 1;
+  padding: 10px;
+  border-radius: 10px;
+}
+.mode-switch [aria-pressed='true'] {
+  background: #098166;
+  color: white;
+}
+.mode-switch [data-mode='frenzy'][aria-pressed='true'] {
+  background: #7039c7;
+}
+.club-mode p {
+  font-size: 0.93rem;
+}
+.world-options {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.world-options button {
+  border: 3px solid var(--ink);
+  border-radius: 17px;
+  box-shadow: 0 4px var(--ink);
+  min-height: clamp(110px, 15vh, 160px);
+  padding: 12px;
+  text-align: left;
+}
+.world-options button[aria-pressed='true'] {
+  border-color: var(--gold);
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 6px var(--ink);
+}
+.world-options strong {
+  font: 1.25rem/1 var(--display);
+  text-shadow: 0 2px 3px #112744;
+  text-transform: uppercase;
+}
+.world-count {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 4px 8px;
+  background: var(--ink);
+  border-radius: 12px;
+  font: 1rem var(--display);
+}
+.tour-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+}
+.course-path {
+  display: grid;
+  gap: 7px;
+  position: relative;
+}
+.course-path:before {
+  content: '';
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  left: 28px;
+  border-left: 4px dotted #8fa4b5;
+}
+.course-path button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border: 2px solid transparent;
+  border-radius: 13px;
+}
+.course-path button[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--gold);
+}
+.course-path button span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: white;
+  font: 1.35rem var(--display);
+}
+.course-path button b {
+  font: 1.16rem var(--display);
+  margin-right: auto;
+}
+.tour-setup > .row {
+  justify-content: space-between;
+}
+.tour-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.tour-presets button {
+  line-height: 1.4;
+  background: #eaf5ff;
+  border: 2px solid #bfd5e7;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  padding: 7px 0;
+}
+.tour-presets button b {
+  display: block;
+  font: 1.24rem var(--display);
+  margin: 5px 0;
+}
+.tour-presets button[aria-pressed='true'] {
+  background: var(--gold);
+  border-color: var(--ink);
+}
+.tour-info {
+  background: #e7f3fc;
+  border-radius: 14px;
+  padding: 14px;
+  gap: 8px;
+}
+.tour-info .club-conditions {
+  color: #125c9c;
+}
+.tour-setup [data-tee] {
+  font-size: 1.4rem;
+}
+.preferences {
+  align-items: start;
+}
+.preferences > .panel {
+  align-content: start;
+}
+.preferences label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.preferences input[type='checkbox'] {
+  width: 23px;
+  height: 23px;
+}
+.preferences input[type='range'] {
+  width: 45%;
+}
+.preferences output {
+  font-weight: 900;
+  color: #0365a2;
+}
+.binding-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  gap: 8px 20px;
+  margin-top: 16px;
+}
+.binding-grid label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.92rem;
+}
+.binding-grid select {
+  padding: 0.4rem;
+}
+@media (max-width: 1020px) {
+  .club-mode {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .club-disc {
+    padding: 12px;
+    gap: 8px;
+  }
+  .club-flight {
+    gap: 7px;
+  }
+  .tour-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  }
+  .tour-presets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 815px) {
+  .club-grid,
+  .tour-grid {
+    grid-template-columns: 100%;
+    gap: 16px;
+  }
+  .lesson {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .lesson > div:nth-child(2) {
+    flex: 1 0 68%;
+  }
+  .lesson .btn {
+    margin: 0;
+  }
+  .club-mode {
+    flex-direction: row;
+  }
+  .world-options {
+    display: flex;
+    overflow-x: auto;
+    padding: 4px 4px 12px;
+    margin: 0;
+  }
+  .world-options button {
+    flex: 0 0 146px;
+  }
+  .club-right {
+    grid-template-rows: auto;
+  }
+}
+@media (max-width: 650px) {
+  .preferences {
+    grid-template-columns: 100%;
+  }
+  .club-mode {
+    flex-direction: column;
+  }
+  .lesson {
+    padding: 12px;
+  }
+  .lesson .lesson-num {
+    font-size: 1.1rem;
+    padding: 7px;
+  }
+  .club-over .row .btn {
+    flex-grow: 1;
+  }
+  .club-course {
+    min-height: 280px;
+  }
+  .tour .mode-switch {
+    width: 100%;
+  }
+  .mode-switch button {
+    font-size: 1rem;
+    padding: 9px 6px;
+  }
+  .club-disc img {
+    width: 19%;
+  }
+}

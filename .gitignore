@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.tmp/
+.env*
+*.log
+CONTRACT.md
+UI.md
+playwright-report/
+test-results/
