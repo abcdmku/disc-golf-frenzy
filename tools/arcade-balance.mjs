@@ -57,6 +57,7 @@ const bots = { 'Hands off': () => ({}), Keyboard: keyboard, Analog: analog }
 function press(run, gates) {
   if (run.useHeld || run.warp || run.gate) return null
   if (run.jumps < gates && gateReady(run) && run.gems >= gateCost(run.jumps)) return 'warp'
+  if (run.fevers && !run.fever && run.time > 2) return 'fever'
   if (run.time < 4 || run.y > 4 || run.vy > 0 || run.vz > 30) return null
   return run.uses.charge ? 'charge' : run.uses.rockets ? 'rockets' : null
 }
@@ -83,7 +84,7 @@ const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length
 function sample({ bot, name, ...options }) {
   const runs = Array.from({ length: 100 }, (_, i) => flight(seedFor(i), bot, options))
   const save = fresh()
-  arcade(save).gems = 1000
+  Object.assign(arcade(save), { gems: 1000, fevers: 1000 })
   return {
     bot,
     gear: name,
@@ -161,6 +162,7 @@ else {
     for (const n of steps) jobs.push(['sample', { bot, name: `All ${n}`, levels: level(n) }])
     for (const { id, price } of DISCS)
       if (price) jobs.push(['sample', { bot, name: 'Disc ' + id, ride: id }])
+    jobs.push(['sample', { bot, name: 'Rainbow Fever', fevers: 1 }])
     for (const { id, prices } of POWERS) {
       if (id !== 'warp')
         jobs.push(['sample', { bot, name: 'Part ' + id, powers: { [id]: prices.length } }])

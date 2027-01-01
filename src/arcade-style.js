@@ -53,12 +53,12 @@ export const STYLES = {
   ],
   trail: [
     {
-      id: 'ribbon',
-      name: 'Ribbons',
+      id: 'none',
+      name: 'No trail',
       rarity: 'Common',
       gems: 0,
-      color: '#dfe8ff',
-      text: 'Two clean lines.',
+      color: '#8a93ad',
+      text: 'Just air behind you.',
     },
     {
       id: 'pixel',
@@ -75,6 +75,14 @@ export const STYLES = {
       gems: 25,
       color: '#8fe4ff',
       text: 'They wobble, then burst.',
+    },
+    {
+      id: 'rainbow',
+      name: 'Rainbow',
+      rarity: 'Rare',
+      gems: 40,
+      color: '#ff5fc8',
+      text: 'Every colour, all at once.',
     },
     {
       id: 'fire',
@@ -161,7 +169,15 @@ export const STYLES = {
     },
   ],
   impact: [
-    { id: 'spark', name: 'Sparks', rarity: 'Common', gems: 0, color: '#ffe27a', text: 'The classic.' },
+    { id: 'none', name: 'No impact', rarity: 'Common', gems: 0, color: '#8a93ad', text: 'Clean hits.' },
+    {
+      id: 'confetti',
+      name: 'Confetti',
+      rarity: 'Uncommon',
+      gems: 15,
+      color: '#ffe27a',
+      text: 'Stars, sparks and streamers.',
+    },
     {
       id: 'paint',
       name: 'Paint Bomb',
@@ -197,5 +213,5 @@ export const STYLES = {
   ],
 }
 export const KINDS = Object.keys(STYLES)
-export const PLAIN = { disc: null, trail: 'ribbon', aura: 'none', impact: 'spark' }
+export const PLAIN = { disc: null, trail: 'none', aura: 'none', impact: 'none' }
 export const styleOf = (kind, id) => STYLES[kind]?.find((s) => s.id === id)

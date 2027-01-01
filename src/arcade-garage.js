@@ -4,6 +4,7 @@ import {
   addGems,
   arcade,
   attachPower,
+  buyFever,
   buyPower,
   buySlot,
   buyUpgrade,
@@ -15,7 +16,7 @@ import {
   wearStyle,
 } from './arcade-save.js'
 import { DISCS, RARITY_COLORS } from './arcade-discs.js'
-import { GEM_PACKS, POWERS, powerById } from './arcade-powers.js'
+import { FEVER_PACKS, GEM_PACKS, POWERS, powerById } from './arcade-powers.js'
 import { STYLES, styleOf } from './arcade-style.js'
 import { jumpDepth, untilSupernova } from './arcade-warp.js'
 import { icon } from './graphics.js'
@@ -115,7 +116,24 @@ function powers(a) {
     power.id === 'warp'
       ? `Skips ${Math.round(jumpDepth(level) * 100)}% of a land`
       : power.levels[level - 1]
-  return `<div class="fg-slots" role="group" aria-label="Equipped powers">${slots.join('')}</div>
+  const fever = `<article class="fg-row fg-fever" style="--tier:${RARITY_COLORS.Secret}">
+    <div class="fg-icon">${icon('Rainbow', 38)}</div>
+    <div class="fg-text">
+      <h3>Rainbow Fever <span class="fg-owned">×${number(a.fevers)}</span></h3>${badge('Secret')}
+      <p>Six seconds of madness. Your disc flies itself through every hoop, each one adds time, and coins count triple. One charge, one use. You might find one on the track.</p>
+    </div>
+    <div class="fg-actions">${FEVER_PACKS.map(({ count, gems: cost }) =>
+      buy(
+        `data-fever="${count}"`,
+        `×${count} ${gems(cost)}`,
+        a.gems >= cost,
+        `aria-label="Buy ${count} Rainbow Fever, ${cost} Gems"`,
+      ),
+    ).join('')}</div>
+  </article>`
+  return (
+    fever +
+    `<div class="fg-slots" role="group" aria-label="Equipped powers">${slots.join('')}</div>
   <div class="fg-list two">${POWERS.map((power) => {
     const { id, name, rarity, description, prices, icon: symbol } = power
     const level = a.powers[id],
@@ -144,6 +162,7 @@ function powers(a) {
       </div>
     </article>`
   }).join('')}</div>`
+  )
 }
 
 const kinds = [
@@ -270,7 +289,7 @@ export function showGarage(ctx, refresh, tab = 'discs') {
   root.onclick = (e) => {
     const button = e.target.closest('button')
     if (!button || button.disabled) return
-    const { garageTab, disc, upgrade, power, attach, pack } = button.dataset
+    const { garageTab, disc, upgrade, power, attach, pack, fever } = button.dataset
     const look = styleOf('disc', a.worn.disc)
     if (garageTab) {
       tab = garageTab
@@ -318,7 +337,13 @@ export function showGarage(ctx, refresh, tab = 'discs') {
           ? `${name} is now level ${a.powers[power]}!`
           : `${name} unlocked${on ? ' and equipped!' : '. Equip it to use it.'}`,
       )
-    } else if (pack)
+    } else if (fever)
+      settle(
+        buyFever(ctx.save, +fever),
+        `[data-fever="${fever}"]`,
+        `${fever === '1' ? 'One charge' : fever + ' charges'} ready. Press F or the rainbow button in flight!`,
+      )
+    else if (pack)
       settle(addGems(ctx.save, +pack), `[data-pack="${pack}"]`, `Added ${number(+pack)} gems.`)
     else if (attach) settle(attachPower(ctx.save, attach), `[data-attach="${attach}"]`)
     else if ('slot' in button.dataset) settle(buySlot(ctx.save), '.fg-slot', 'New slot open!')

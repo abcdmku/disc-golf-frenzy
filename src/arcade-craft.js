@@ -112,6 +112,12 @@ export const CRAFT = {
       float fire = pow(.5 + .5 * sin(dot(ray, vec3(9., 13., 7.)) + toyTime * 1.6), 6.); lamp += mix(vec3(.9, .2, 1.3), vec3(.5, .9, 1.4), .5 + .5 * sin(ray.x * 8.)) * fire * .8;
       vec2 q = toyAt.xz; float r = length(q); skin = mix(skin, vec3(1.), .3 * cut(abs(r - .36) - .02) * step(.45, toyAt.y));
     }`,
+  // The fever charge: every colour chasing round the rope, in candy stripes.
+  twist: `
+    {
+      vec3 hue2 = .5 + .5 * cos(6.28318 * (spot.x * 2. - toyTime * .5 + vec3(0., .33, .67)));
+      float twine = stripe(spot.x * 26. + spot.y * 2. - toyTime * .8, .36); skin = mix(hue2 * hue2 * 1.1, vec3(1.), .8 * twine); bulge += .03 * twine; lamp += hue2 * hue2 * .5;
+    }`,
   // The swoosh: a white keel line and arrows racing along it.
   swoosh: `
     {

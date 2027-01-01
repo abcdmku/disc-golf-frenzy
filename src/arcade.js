@@ -40,6 +40,7 @@ const captions = {
   spring: 'SECOND WIND!',
   save: 'CHAIN SAVED!',
   dive: 'SLAM!',
+  wild: 'FEVER CHARGE!',
 }
 const uiKey = (key) => `<kbd>${key}</kbd>`
 const stat = (label, text, key) =>
@@ -100,6 +101,7 @@ export function playArcade(ctx) {
     best,
     lastLand,
     look
+  let feverTop = 0 // the longest this fever has been, for its bar
   let boostUntil = 0,
     pulseTime = 0,
     announcement = 0,
@@ -181,6 +183,7 @@ export function playArcade(ctx) {
      <div class="fr-run-range"><strong data-stat="distance"></strong><small data-stat="speed"></small></div>
      <div class="fr-side"><div class="fr-bank">${coin}<strong data-stat="coins"></strong></div>${run.powers.warp ? `<div class="fr-bank" title="Gems">${gem}<strong data-stat="gems"></strong></div>` : ''}${controls()}</div>
    </div>
+   <div class="fr-party" hidden><b>Rainbow fever</b><i></i></div>
    <div class="fr-warp" hidden><strong data-stat="jump"></strong><b data-stat="range"></b><span data-stat="trick"></span></div>
    <div class="fr-drive">
      <div class="fr-steer">
@@ -198,6 +201,7 @@ export function playArcade(ctx) {
            ),
          )
          .join('')}
+       ${button('use-fever', icon('Rainbow', 24) + '<span data-stat="use-fever"></span>' + uiKey('F'), 'fr-purple fr-use fr-rainbow', 'aria-label="Use Rainbow Fever"')}
        ${button('slam', icon('ArrowDown', 28) + '<span data-stat="slam">Slam</span>' + uiKey('S'), 'fr-pink fr-slam')}
        ${button('boost', icon('Zap', 25) + '<span>Boost</span>' + uiKey('Space') + '<div class="fr-fuel"><i></i></div>', 'fr-aqua fr-boost')}
      </div>
@@ -225,7 +229,7 @@ export function playArcade(ctx) {
           <div>${icon('Zap', 25)}${stat('Best chain', '×' + run.maxCombo, 'chain')}${record('combo')}</div>
        </div>
        <div class="fr-details">${run.time.toFixed(1)} s · ${run.jumps ? count(run.jumps, 'wormhole') + ' · ' + speed(run.peakSpeed) + ' top speed' : count(run.bounces, 'bounce') + ' · ' + distance(run.peak) + ' peak'}</div>
-       <div class="fr-earned"><span>${coin} +${short(prize.earned)}</span>${prize.gems ? `<span class="gem">${gem} +${number(prize.gems)}</span>` : ''}</div>
+       <div class="fr-earned"><span>${coin} +${short(prize.earned)}</span>${prize.gems ? `<span class="gem">${gem} +${number(prize.gems)}</span>` : ''}${prize.fevers ? `<span class="wild">${icon('Rainbow', 24)} +${number(prize.fevers)}</span>` : ''}</div>
        ${nextGoal()}
        <div class="fr-again">${button('again', icon('RotateCcw') + ' Same track', 'fr-light', 'title="Same track"')}${button('new', icon('Disc3', 24) + ' Throw again', 'fr-gold')}</div>
        ${garageButton()}
@@ -242,6 +246,9 @@ export function playArcade(ctx) {
       cards.chainTime = find('.fr-chain i')
       cards.fuel = find('.fr-fuel i')
       cards.warp = find('.fr-warp')
+      cards.party = find('.fr-party')
+      cards.feverBtn = find('[data-fr=use-fever]')
+      cards.partyTime = find('.fr-party i')
       cards.slamBtn = find('.fr-slam')
       cards.boostBtn = find('.fr-boost')
       for (const { id } of moves()) cards['btn-' + id] = find(`[data-fr=use-${id}]`)
@@ -260,7 +267,10 @@ export function playArcade(ctx) {
     if (phase === 'charging' || phase === 'ready') {
       const pct = Math.round(power * 100)
       cards.chargeFill.style.width = pct + '%'
-      text('fire', phase === 'charging' ? (pct >= 98 ? 'PERFECT!' : pct + '%') : 'THROW!')
+      text(
+        'fire',
+        phase === 'charging' ? (pct >= 98 ? 'PERFECT!' : pct + '%') : loaded() ? 'THROW!' : 'LOADING',
+      )
       return
     }
     if (phase !== 'flight') return
@@ -290,6 +300,13 @@ export function playArcade(ctx) {
     text('combo', '×' + run.combo)
     cards.chainTime.style.transform = 'scaleX(' + clamp(run.comboTime / 4, 0, 1) + ')'
     text('gems', number(run.gems))
+    const { fever } = run
+    feverTop = fever ? Math.max(feverTop, fever) : 0
+    cards.party.hidden = !fever || !!w
+    if (fever) cards.partyTime.style.transform = `scaleX(${fever / feverTop})`
+    cards.feverBtn.hidden = !fever && !run.fevers
+    cards.feverBtn.classList.toggle('on', !!fever)
+    text('use-fever', fever ? fever.toFixed(1) : '×' + run.fevers)
     for (const { id } of moves()) {
       const el = cards['btn-' + id]
       const warping = id === 'warp' && (run.gate || w)
@@ -321,10 +338,11 @@ export function playArcade(ctx) {
     )
     cards.fuel.style.transform = 'scaleX(' + run.fuel / 100 + ')'
   }
-  function announce(label, extra = '', type = 'hoop') {
+  function announce(label, extra = '', type = 'hoop', size = 1) {
     const el = document.createElement('div')
     el.className = 'fr-pop ' + type
     el.style.setProperty('--at', announcement++ % 2 === 0 ? '28%' : '72%')
+    el.style.setProperty('--size', 1 + Math.min(size - 1, 9) * 0.09)
     const word = document.createElement('b')
     word.textContent = label
     el.append(word)
@@ -342,11 +360,17 @@ export function playArcade(ctx) {
       const event = run.events[lastRead++]
       const type = event.type === 'box' ? event.extra : event.type
       const points = event.points ? '+' + number(event.points) : ''
-      // The counter shows single hoops. Shout only when a chain is building.
+      // The counter shows single hoops. A chain gets louder with every link.
       if (type === 'hoop') {
-        if (event.combo >= 3 && event.combo % 3 === 0) announce(event.combo + ' IN A ROW!', points, type)
+        if (event.combo >= 2)
+          announce(
+            event.combo % 5 ? '×' + event.combo : event.combo + ' IN A ROW!',
+            points,
+            'chain',
+            event.combo,
+          )
       } else if (type === 'gem') announce('GEM!', '+1', type)
-      else if (type === 'bounce' && event.extra)
+      else if (type === 'bounce' && event.extra && event.extra !== 'fever')
         announce(event.extra === 'skip' ? 'SKIP SHOT!' : 'REBOUND!', points, 'slam')
       else if (captions[type] && type !== 'dive') announce(captions[type], points, type)
       if (
@@ -361,6 +385,8 @@ export function playArcade(ctx) {
           'rockets',
           'charge',
           'spring',
+          'fever',
+          'wild',
         ].includes(event.type)
       )
         pulseTime = clock + 0.17
@@ -376,10 +402,16 @@ export function playArcade(ctx) {
       announce('NEW BEST!', distance(run.distance), 'zone')
     }
     game.classList.toggle('fr-warping', !!run.warp)
+    game.classList.toggle('fr-fever', run.fever > 0 && !run.warp)
     game.classList.toggle('fr-hot', clock < pulseTime || run.boosting || !!run.gate)
   }
   function trigger(id) {
-    if (!run.powers[id] || run.gate || run.warp) return
+    if (run.gate || run.warp) return
+    if (id === 'fever') {
+      if (run.fevers && !run.fever) use = id
+      return
+    }
+    if (!run.powers[id]) return
     if (id === 'warp') {
       const toll = gateCost(run.jumps)
       if (run.gems < toll) return announce('NOT ENOUGH GEMS', `${run.gems} of ${toll}`, 'gem')
@@ -412,12 +444,14 @@ export function playArcade(ctx) {
     prize = null
     lastLand = lastRead = acc = announcement = pulseTime = 0
     recordPassed = false
-    game.classList.remove('fr-hot', 'fr-warping')
+    game.classList.remove('fr-hot', 'fr-warping', 'fr-fever')
     shouts.replaceChildren()
     render()
   }
+  // Nobody throws before they can see where.
+  const loaded = () => 'shown' in canvas.dataset
   function charge(source) {
-    if (phase !== 'ready' || paused || modal.open) return
+    if (phase !== 'ready' || paused || modal.open || !loaded()) return
     phase = 'charging'
     game.dataset.phase = phase
     chargeStart = performance.now()
@@ -466,7 +500,7 @@ export function playArcade(ctx) {
     prize = awardRun(save, run)
     commit()
     clearControls()
-    game.classList.remove('fr-hot', 'fr-warping')
+    game.classList.remove('fr-hot', 'fr-warping', 'fr-fever')
     shouts.replaceChildren()
     render()
   }
@@ -599,7 +633,7 @@ export function playArcade(ctx) {
     if (e.button !== 0 || paused || modal.open) return
     const action = e.target.closest('[data-fr]')?.dataset.fr
     const id = e.pointerId
-    if (e.target === canvas && phase === 'ready' && !swing) {
+    if (e.target === canvas && phase === 'ready' && !swing && loaded()) {
       // Grab the disc anywhere. Pull down for power, flick up to let go.
       swing = backswing(e.clientX, e.clientY, e.timeStamp, canvas.clientHeight, 0.8)
       swing.id = id
@@ -660,6 +694,7 @@ export function playArcade(ctx) {
     'KeyR',
     'KeyG',
     'KeyE',
+    'KeyF',
     'KeyQ',
     'Escape',
     'ShiftLeft',
@@ -682,6 +717,7 @@ export function playArcade(ctx) {
     else if (code === 'Enter' || code === 'Space') charge(code)
     else if (phase === 'flight' && ['KeyS', 'ShiftLeft', 'ShiftRight', 'ArrowDown'].includes(code))
       dive = true
+    else if (phase === 'flight' && code === 'KeyF') trigger('fever')
     else if (phase === 'flight' && useKeys.includes(code)) {
       const move = moves()[useKeys.indexOf(code)]
       if (move) trigger(move.id)
@@ -741,6 +777,7 @@ export function playArcade(ctx) {
     if (up & 1) fire('pad')
     padBoost = !!(state & 1)
     if (phase === 'flight' && down & 2) dive = true
+    if (phase === 'flight' && down & 16) trigger('fever')
     if (phase === 'flight')
       [8, 4, 32].forEach((bit, i) => {
         const move = down & bit && moves()[i]

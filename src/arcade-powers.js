@@ -84,6 +84,12 @@ export const POWERS = [
     color: '#ffe14a',
   },
 ]
+// Rainbow Fever is used up, not equipped: a few seconds of flying itself
+// through every hoop. Found on the track very rarely, or bought here.
+export const FEVER_PACKS = [
+  { count: 1, gems: 40 },
+  { count: 3, gems: 100 },
+]
 // Cost in gems of the second and third attachment slot.
 export const SLOT_PRICES = [30, 90]
 export const powerById = (id) => POWERS.find((p) => p.id === id)

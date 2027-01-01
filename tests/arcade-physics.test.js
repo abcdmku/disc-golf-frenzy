@@ -2,7 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DISCS } from '../src/arcade-discs.js'
 import { SPAN, metresAt } from '../src/arcade-journey.js'
-import { MAX_LEVELS, STEP, createRun, rateAt, stepRun, trajectory } from '../src/arcade-physics.js'
+import {
+  FEVER,
+  MAX_LEVELS,
+  STEP,
+  createRun,
+  rateAt,
+  stepRun,
+  trajectory,
+} from '../src/arcade-physics.js'
 
 // Isolate individual hits without having to find a seed with that exact
 // encounter. All flight and collision steps use the production integrator.
@@ -292,4 +300,39 @@ test('Throw Power multiplies the ground covered without changing the track', () 
   for (const r of [weak, strong]) assert.equal(r.distance, metresAt(r.depth))
   assert(strong.distance > weak.distance * 15)
   assert(strong.z < weak.z * 3)
+})
+
+test('Rainbow Fever uses one charge, flies itself through every hoop and triples coins', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const r = createRun({ seed, fevers: 2, levels: { launch: seed % 41 } })
+    advance(r, 0.6)
+    const from = r.hoops
+    stepRun(r, { use: 'fever' })
+    assert.deepEqual([r.fevers, r.feversSpent, r.fever], [1, 1, FEVER.time])
+    // Neither steering, slamming nor pressing again gets in the way.
+    let ticks = 0
+    while (r.fever) {
+      stepRun(r, {
+        steer: ticks % 240 < 120 ? 1 : -1,
+        dive: ticks % 50 === 0,
+        use: ticks++ % 9 ? null : 'fever',
+      })
+      assert(!r.grounded && !r.done && Math.abs(r.x) <= 13 && r.y > 1, `seed ${seed}`)
+    }
+    assert(r.hoops - from >= 8 && ticks / 120 > FEVER.time + 0.6, `seed ${seed}: ${r.hoops - from}`)
+    assert.equal(r.events.filter((e) => e.type === 'miss').length, 0, `seed ${seed}`)
+    assert.equal(r.feversSpent, 1)
+    assert.equal(r.events.filter((e) => e.type === 'cool').length, 1)
+    advance(r, 200)
+    assert(r.done)
+  }
+  const coins = [{ type: 'coin', x: 4, y: 3.6, z: 0.8 }]
+  const hot = track({ fevers: 1 }, structuredClone(coins))
+  stepRun(hot, { use: 'fever' })
+  assert.equal(advance(hot, 0.1).coins, 3)
+  assert.equal(advance(track({}, structuredClone(coins)), 0.1).coins, 0)
+  // No charge, no fever.
+  const none = track({})
+  stepRun(none, { use: 'fever' })
+  assert(!none.fever && !none.events.length)
 })

@@ -13,7 +13,7 @@ Each source PNG contributes its alpha channel, resampled to 256 × 256 pixels. T
 
 Stars, comic blasts, shockwaves, confetti and speed lines use shader outlines. They share one instanced draw call with the texture masks. A second draw call draws three ribbons along the rider’s recent path. The ribbon colors follow the equipped skin and shift to a rainbow during a combo of three or more.
 
-Low quality reduces particle density. Reduced effects keep a short central trail and subdued hit markers, with no speed lines. Setting particles to zero hides both layers. Visual effects read the simulation without changing the trajectory, pickups or score.
+Low quality reduces particle density. Reduced effects keep subdued hit markers, with no speed lines. Setting particles to zero hides both layers. Visual effects read the simulation without changing the trajectory, pickups or score.
 
 ## Styles
 
@@ -28,3 +28,7 @@ Low quality reduces particle density. Reduced effects keep a short central trail
 ## Colour and intensity
 
 [arcade-punch.js](../src/arcade-punch.js) grades the whole picture towards pure, bright colour. One number, `surge`, drives everything that reacts to play: it rises with speed, boosts and hoop chains, jumps on hits and fades again. It widens the view, stretches the edges of the picture, brightens the sunburst, road lights and hoop glows, and thickens the trail. Low quality keeps the colour, glows and trails but has no speed stretch. Reduced motion holds `surge` near zero.
+
+Hits send a ring of light across the ground, throw spokes off the hoop and, from the third link of a chain, set off fireworks over the road. Confetti and the rainbow trail are styles bought with gems. Rainbow Fever lends both for free while it lasts.
+
+Fever's rainbow bands are measured from the disc rather than the track. They glide across the screen about once every two seconds, which keeps them well clear of the flashing rates that can trigger seizures.

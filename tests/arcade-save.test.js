@@ -17,6 +17,8 @@ import {
   selectDisc,
   slotCost,
   upgradeCost,
+  wearStyle,
+  buyFever,
 } from '../src/arcade-save.js'
 import { DISCS, RARITY_COLORS } from '../src/arcade-discs.js'
 import { LANDS, depthOf, landAt } from '../src/arcade-journey.js'
@@ -25,7 +27,7 @@ import { load, persist, SAVE_KEY, fresh } from '../src/save.js'
 import { createRun, stepRun } from '../src/arcade-physics.js'
 
 const sample = { done: true, seed: 177, z: 217.89, score: 1500, hoops: 4, maxCombo: 3, coins: 14 }
-const empty = { earned: 0, gems: 0, records: [] }
+const empty = { earned: 0, gems: 0, fevers: 0, records: [] }
 const metres = (feet) => feet * 0.3048
 const landOf = (distance) => landAt(depthOf(distance))
 
@@ -406,6 +408,7 @@ test('repair only invalid arcade fields and keep valid individual purchases and 
     rev: 3,
     club: 0,
     gems: 0,
+    fevers: 0,
     wormholes: 0,
     bank: 73,
     spent: 0,
@@ -416,8 +419,8 @@ test('repair only invalid arcade fields and keep valid individual purchases and 
     powers: { ...none, warp: 2, lucky: 1 },
     attached: ['warp', 'lucky'],
     slots: 2,
-    styles: { disc: ['lava'], trail: ['ribbon'], aura: ['none', 'halo'], impact: ['spark'] },
-    worn: { disc: null, trail: 'ribbon', aura: 'halo', impact: 'spark' },
+    styles: { disc: ['lava'], trail: ['none'], aura: ['none', 'halo'], impact: ['none'] },
+    worn: { disc: null, trail: 'none', aura: 'halo', impact: 'none' },
     best: { score: 300, distance: 52.3, combo: 0, hoops: 0 },
   })
   assert.equal(selectDisc(save, 'gold'), true)
@@ -432,4 +435,49 @@ test('repair only invalid arcade fields and keep valid individual purchases and 
     save.arcade = broken
     assert.deepEqual(arcade(save), arcade(fresh()))
   }
+})
+
+test('the old free trail and sparks are gone, and both now cost gems', () => {
+  const save = fresh()
+  save.arcade = {
+    rev: 3,
+    gems: 54,
+    styles: { disc: [], trail: ['ribbon', 'fire'], aura: ['none'], impact: ['spark'] },
+    worn: { disc: null, trail: 'ribbon', aura: 'none', impact: 'spark' },
+  }
+  const a = arcade(save)
+  assert.deepEqual(a.styles, { disc: [], trail: ['none', 'fire'], aura: ['none'], impact: ['none'] })
+  assert.deepEqual([a.worn.trail, a.worn.impact], ['none', 'none'])
+  assert.ok(wearStyle(save, 'trail', 'rainbow'))
+  assert.equal(a.gems, 14)
+  assert.equal(wearStyle(save, 'impact', 'confetti'), false)
+  assert.equal(a.worn.impact, 'none')
+})
+
+test('Rainbow Fever charges are bought with gems, used up by runs and found on the track', () => {
+  const save = fresh()
+  const a = arcade(save)
+  assert.equal(a.fevers, 0)
+  a.gems = 139
+  a.bank = 1e6
+  assert.ok(buyFever(save, 3))
+  assert.equal(buyFever(save, 1), false)
+  assert.equal(buyFever(save, 2), false)
+  assert.deepEqual([a.fevers, a.gems, a.bank], [3, 39, 1e6])
+  assert.equal(loadout(save).fevers, 3)
+  const run = {
+    done: true,
+    z: 50,
+    score: 1,
+    hoops: 0,
+    maxCombo: 0,
+    coins: 0,
+    feversSpent: 2,
+    feversFound: 1,
+  }
+  assert.equal(awardRun(save, run).fevers, 1)
+  assert.equal(a.fevers, 2)
+  // A run can't spend more than it had.
+  assert.equal(awardRun(save, { ...run, feversSpent: 9 }).earned, 0)
+  assert.equal(a.fevers, 2)
 })

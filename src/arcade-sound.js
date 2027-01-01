@@ -47,6 +47,7 @@ export function createArcadeSound(settings) {
     lastCoin = -1,
     streak = 0,
     ratchet = -1,
+    beat = -1,
     disposed = false
   const voices = new Set()
   const smooth = (param, value, time = 0.035) => param.setTargetAtTime(value, ctx.currentTime, time)
@@ -189,7 +190,17 @@ export function createArcadeSound(settings) {
     } else if (e.type === 'rockets') {
       play('rocket', 0.8, 0.82, pan)
       play('launch', 0.34, 1.3, -pan, 0.04)
-    } else if (e.type === 'charge') play('bomb', 0.85, 0.9, pan)
+    } else if (e.type === 'fever') {
+      // A blast, then a run of bells climbing out of it.
+      play('bomb', 0.6, 1.2)
+      play('portal', 0.5, 1.5, 0, 0.05)
+      play('finish', 0.7, 1.15, 0, 0.1)
+      ;[1, 1.26, 1.5, 2].forEach((rate, i) => play('hoop', 0.42, rate, i % 2 ? 0.4 : -0.4, 0.07 * i))
+    } else if (e.type === 'wild') {
+      play('magnet', 0.5, 1.5, pan)
+      ;[1, 1.5, 2].forEach((rate, i) => play('hoop', 0.4, rate, -pan, 0.08 * i))
+    } else if (e.type === 'cool') play('dive', 0.35, 0.7, pan)
+    else if (e.type === 'charge') play('bomb', 0.85, 0.9, pan)
     else if (e.type === 'spring') {
       play('trampoline', 0.8, 0.84, pan)
       play('finish', 0.3, 1.5, 0, 0.1)
@@ -204,6 +215,15 @@ export function createArcadeSound(settings) {
     } else if (Object.hasOwn(clips, e.type)) {
       play(e.type, 0.68, variation, pan)
     }
+  }
+
+  // Fever plays a tune of its own, in step with the run rather than the clock.
+  const TUNE = [1, 1.26, 1.5, 1.89, 2, 1.89, 1.5, 1.26]
+  function tune() {
+    const note = run.fever > 0 && !run.warp ? Math.floor(run.time * 7) : -1
+    if (note >= 0 && note !== beat)
+      play('coin', note % 4 ? 0.17 : 0.27, TUNE[note % 8], note % 2 ? 0.35 : -0.35)
+    beat = note
   }
 
   function flightLoops() {
@@ -279,8 +299,10 @@ export function createArcadeSound(settings) {
       play('dive', 0.5 + 0.2 * run.power, 1.35 - 0.2 * run.power)
       play('bounce', 0.24, 1.9)
     }
-    if (phase === 'flight' && !run.done) flightLoops()
-    else if (air || engine) {
+    if (phase === 'flight' && !run.done) {
+      flightLoops()
+      tune()
+    } else if (air || engine) {
       stop(air)
       stop(engine)
       air = engine = null

@@ -273,6 +273,21 @@ export function jewel() {
   return soften(flat, 'swell')
 }
 
+// The Rainbow Fever charge: a fat rope tied in a knot with no ends.
+export function twist(steps = 150, sides = 14) {
+  const g = new T.TorusKnotGeometry(0.66, 0.27, steps, sides, 2, 3)
+  const { uv, position } = g.attributes
+  const spot = new Float32Array(position.count * 3)
+  for (let i = 0; i < position.count; i++) spot.set([uv.getX(i), uv.getY(i), 0], i * 3)
+  const out = colored(g, 0xffffff)
+  const flat = new T.BufferAttribute(spot, 3)
+  const order = g.index.array
+  const own = new Float32Array(order.length * 3)
+  order.forEach((from, i) => own.set([flat.getX(from), flat.getY(from), 0], i * 3))
+  out.setAttribute('spot0', new T.BufferAttribute(own, 3))
+  return soften(out, 'swell')
+}
+
 // Three fat swooshes racing round a tunnel.
 export function swoosh(steps = 48, sides = 10) {
   const s = shape()

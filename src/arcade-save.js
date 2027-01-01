@@ -1,5 +1,5 @@
 import { DISCS, RENAMED, discById } from './arcade-discs.js'
-import { POWERS, SLOT_PRICES, powerById } from './arcade-powers.js'
+import { FEVER_PACKS, POWERS, SLOT_PRICES, powerById } from './arcade-powers.js'
 import { MAX_LEVELS } from './arcade-physics.js'
 import { depthOf, landAt } from './arcade-journey.js'
 import { KINDS, PLAIN, STYLES, styleOf } from './arcade-style.js'
@@ -77,7 +77,7 @@ export function arcade(save) {
   const a = save.arcade
   if (!a.rev) modernize(a)
   if (a.rev === 2) rename(a)
-  for (const key of ['runs', 'bank', 'gems', 'spent', 'wormholes', 'club'])
+  for (const key of ['runs', 'bank', 'gems', 'spent', 'wormholes', 'club', 'fevers'])
     if (!isCount(a[key])) a[key] = 0
   if (!isCount(a.bank + a.spent)) a.spent = 0
   if (!isObject(a.best)) a.best = {}
@@ -119,6 +119,7 @@ export function loadout(save) {
     levels: { ...a.levels },
     powers: Object.fromEntries(a.attached.map((id) => [id, a.powers[id]])),
     gems: a.gems,
+    fevers: a.fevers,
     wormholes: a.wormholes,
   }
 }
@@ -193,6 +194,15 @@ export function buyPower(save, id) {
   return true
 }
 
+// Rainbow Fever charges stack up until they're used.
+export function buyFever(save, count) {
+  const a = arcade(save)
+  const pack = FEVER_PACKS.find((p) => p.count === count)
+  if (!pack || !isCount(a.fevers + count) || !spendGems(a, pack.gems)) return false
+  a.fevers += count
+  return true
+}
+
 // Clip a power-up on or off. With every slot full, the oldest one makes room.
 export function attachPower(save, id) {
   const a = arcade(save)
@@ -240,14 +250,17 @@ export const distanceBonus = (metres) => 1.7 ** depthOf(metres)
 // of the actual simulation instead of accumulating a log of every attempt.
 const paid = new WeakSet()
 export function awardRun(save, run) {
-  const none = { earned: 0, gems: 0, records: [] }
+  const none = { earned: 0, gems: 0, fevers: 0, records: [] }
   if (run?.done !== true || paid.has(run) || !isDistance(run.z) || run.z === 0) return none
   const { score, hoops, maxCombo: combo, coins, jumps = 0, gemsFound = 0, gemsSpent = 0 } = run
+  const { feversFound = 0, feversSpent = 0 } = run
   const distance = run.distance ?? run.z
   const lucky = run.powers?.lucky ?? 0
   if (
     !isDistance(distance) ||
-    ![score, hoops, combo, coins, jumps, gemsFound, gemsSpent, lucky].every(isCount) ||
+    ![score, hoops, combo, coins, jumps, gemsFound, gemsSpent, lucky, feversFound, feversSpent].every(
+      isCount,
+    ) ||
     lucky > 3
   )
     return none
@@ -258,11 +271,14 @@ export function awardRun(save, run) {
   const reached = Math.max(a.club, clubOf(distance))
   const bonus = LAND_GEMS.slice(a.club + 1, reached + 1).reduce((sum, gems) => sum + gems, 0)
   const gems = a.gems + gemsFound - gemsSpent + bonus
-  if (!isCount(a.bank + a.spent + earned) || !isCount(gems) || !isCount(a.runs + 1)) return none
+  const fevers = a.fevers + feversFound - feversSpent
+  if (!isCount(fevers) || !isCount(a.bank + a.spent + earned) || !isCount(gems) || !isCount(a.runs + 1))
+    return none
   paid.add(run)
   a.runs++
   a.bank += earned
   a.gems = gems
+  a.fevers = fevers
   a.club = reached
   a.wormholes += jumps
   const records = []
@@ -272,5 +288,5 @@ export function awardRun(save, run) {
       records.push(key)
     }
   }
-  return { earned, gems: gemsFound + bonus, records }
+  return { earned, gems: gemsFound + bonus, fevers: feversFound, records }
 }

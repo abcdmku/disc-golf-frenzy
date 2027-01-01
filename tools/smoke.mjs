@@ -51,7 +51,9 @@ async function open(seed) {
     // Buttons marked unaffordable still answer a press.
     force: (s) => page.locator(s).click({ force: true }),
     press: (name) => click(`[data-fr=${name}]`),
-    phase: (p, timeout = 60000) => page.waitForSelector(`.fr[data-phase=${p}]`, { timeout }),
+    // Ready means the world is showing too. Throws are held until it is.
+    phase: (p, timeout = 60000) =>
+      page.waitForSelector(`.fr[data-phase=${p}]:has([data-shown])`, { timeout }),
     progress: () => page.evaluate((k) => JSON.parse(localStorage.getItem(k))?.arcade, KEY),
     async flick() {
       const x = size.width / 2,
@@ -106,6 +108,7 @@ async function newcomer() {
   await click('[data-pack="450"]')
   await click('[data-garage-tab=powers]')
   await click('[data-power=warp]')
+  await click('[data-fever="1"]')
   await click('[data-garage-tab=styles]')
   for (const [kind, id] of [
     ['disc', 'lava'],
@@ -123,7 +126,8 @@ async function newcomer() {
   const worn = { disc: 'lava', trail: 'fire', aura: 'halo', impact: 'paint' }
   const bought = await progress()
   assert.deepEqual([bought.powers.warp, bought.attached, bought.worn], [1, ['warp'], worn])
-  assert.equal(bought.gems, first.gems + 450 - 5 - 60 - 50 - 25 - 25)
+  assert.equal(bought.gems, first.gems + 450 - 5 - 40 - 60 - 50 - 25 - 25)
+  assert.equal(bought.fevers, 1)
   // Everything survives a reload, and a dressed-up disc still flies.
   await page.reload()
   await phase('ready')
@@ -134,9 +138,15 @@ async function newcomer() {
   await click('[data-close]')
   await flick()
   await phase('flight')
+  // One charge of Rainbow Fever, then the button is gone.
+  await press('use-fever')
+  await page.waitForSelector('.fr-fever .fr-party')
+  await page.locator('[data-fr=use-fever]').waitFor({ state: 'hidden', timeout: 40000 })
   await phase('over')
   const second = await progress()
   assert.deepEqual([second.runs, second.worn, second.skin], [2, worn, 'basic'])
+  assert.equal(second.fevers, 0)
+  assert.ok(second.best.combo >= 8)
   await press('garage')
   await click('[data-garage-reset]')
   await click('[data-approve]')

@@ -12,7 +12,8 @@ Throw a disc from your home course, through eleven more lands, off the planet an
 - **Fly.** Steer with A/D, the arrows, a drag or the onscreen buttons. Hold Boost or Space to climb. Slam or S dives for a rebound.
 - **Chain hoops.** Each one refills fuel and pays more as the chain grows.
 - **Spend coins.** Twelve discs run from Common to Secret. They share one shape in better and better finishes, fly differently and multiply the coins you earn. Three upgrades have ten levels. The fourth, Throw Power, has 40 and carries you from the Home Course toward the Singularity.
-- **Spend gems.** Gems unlock eight powers, such as wormholes and wingmen. They also buy styles: gem discs, trails, auras and impacts that change how things look and never how far you throw. Gems are extremely rare on the track, and each new land pays a few. The Roblox version will sell them. Here the Gems tab adds them for free, for testing.
+- **Spend gems.** Gems unlock eight powers, such as wormholes and wingmen. They also buy styles: gem discs, trails, auras and impacts that change how things look and never how far you throw. Nobody starts with a trail or an impact. Gems are extremely rare on the track, and each new land pays a few. The Roblox version will sell them. Here the Gems tab adds them for free, for testing.
+- **Go crazy.** A Rainbow Fever charge turns the world into a rainbow and flies your disc through every hoop by itself for six seconds or more. Each one is used once. Find one on the track, which hardly ever happens, or buy it with gems. Press F, the left shoulder button or the rainbow button.
 
 Gamepads work too: left stick to aim and steer, A to throw and boost, B to slam, Y, X and RB for powers.
 

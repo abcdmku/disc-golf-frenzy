@@ -91,6 +91,19 @@ const rich = (hex) => {
     hsl = c.getHSL({})
   return c.setHSL(hsl.h, min(1, hsl.s * 1.35), hsl.l).getHex()
 }
+// What each hit sends across the ground.
+const WAVES = {
+  bomb: 0xff5a1c,
+  trampoline: 0x35ffc0,
+  rocket: 0x2fd6ff,
+  charge: 0xffc02e,
+  bounce: 0xffd84a,
+  spring: 0x5dffa6,
+  rockets: 0xff6a2b,
+  gem: 0xd46bff,
+  fever: 0xff4fd8,
+  wild: 0xff4fd8,
+}
 const SKIES = LOOKS.map((l) => l.sky.map(rich))
 const colors = (key, i) => LOOKS.map((l) => new T.Color(i === undefined ? l[key] : l[key][i]))
 const level = (key) => LOOKS.map((l) => l[key] ?? 0)
@@ -120,6 +133,9 @@ export function createWorld(stage, settings = {}) {
     hole: { value: 0 },
     flash: { value: 0 },
     surge: { value: 0 },
+    fever: { value: 0 },
+    waves: { value: [0, 1, 2].map(() => new T.Vector4(0, 0, 1, 0)) },
+    waveColor: { value: [0, 1, 2].map(() => new T.Color()) },
     accent: { value: new T.Color() },
     bendCurve: bend.curve,
     bendFrom: bend.from,
@@ -152,6 +168,16 @@ export function createWorld(stage, settings = {}) {
     float depthAt(float z) { return -z * rate + warp; }
   `
 
+  // Hits send a ring of light racing out across the ground, and fever turns
+  // everything underfoot into a rainbow flowing away from the disc.
+  const party = `
+    uniform vec4 waves[3]; uniform vec3 waveColor[3]; uniform float fever;
+    vec3 hue(float h) { return .5 + .5 * cos(6.28318 * (h + vec3(0., .33, .67))); }
+    vec3 shock(vec2 at2) { vec3 sum = vec3(0.); for (int i = 0; i < 3; i++) { vec4 w = waves[i]; float d = length(at2 - w.xy), edge = w.z * 62.;
+      sum += waveColor[i] * w.w * (1. - w.z) * (exp(-pow((d - edge) / (1. + w.z * 3.), 2.)) * 2.4 + smoothstep(edge, edge * .4, d) * .16); } return sum; }
+    // Measured from the disc, so the bands glide past instead of flickering.
+    vec3 flow(vec2 at2) { vec3 c = hue(length(vec2(at2.x, at2.y + along)) * .012 - time * .55); return c * c; }
+  `
   // --- Sky ---------------------------------------------------------------
   const sky = new T.Mesh(
     new T.SphereGeometry(1, 48, 32),
@@ -162,7 +188,7 @@ export function createWorld(stage, settings = {}) {
       uniforms: look,
       vertexShader: `varying vec3 ray; void main() { ray = position; gl_Position = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position * 10., 1.); }`,
       fragmentShader: `varying vec3 ray;
-        uniform vec3 top, middle, horizon, sunColor, sunAt, accent; uniform float surge;
+        uniform vec3 top, middle, horizon, sunColor, sunAt, accent; uniform float surge, fever;
         uniform float time, clouds, stars, aurora, nebula, fold, hole, flash, depth;
         ${noise}
         float star(vec2 p, float size) { vec2 i = floor(p); float h = hash(i); vec2 o = vec2(hash(i + 3.1), hash(i + 7.7)) * .6 + .2;
@@ -212,7 +238,12 @@ export function createWorld(stage, settings = {}) {
             // A sunburst turning slowly behind the end of the road.
             vec2 v = d.xy / max(.05, -d.z) - vec2(0., .06); float r = length(v), a = atan(v.y, v.x) / 6.28318;
             float ray = pow(.5 + .5 * cos(6.28318 * (a * 11. + time * .05)), 1.6) * smoothstep(.02, .5, r);
-            c += (mix(sunColor, accent, .55) * ray * (.13 + .24 * surge) + mix(vec3(1.), accent, .5) * exp(-r * 7.) * (.04 + .12 * surge)) * (1. - fold) * (1. - hole);
+            c += (mix(sunColor, accent, .55) * ray * (.17 + .3 * surge) + mix(vec3(1.), accent, .5) * exp(-r * 7.) * (.04 + .12 * surge)) * (1. - fold) * (1. - hole);
+          }
+          if (fever > 0.) {
+            vec2 v = d.xy / max(.05, abs(d.z)) - vec2(0., .06); float r = length(v), a = atan(v.y, v.x) / 6.28318;
+            vec3 glow = .5 + .5 * cos(6.28318 * (a * 2. + r * .35 - time * .3 + vec3(0., .33, .67))); float w = fract(a * 14. - time * .12);
+            c = mix(c, glow * glow * (.34 + .42 * smoothstep(.0, .04, w) * smoothstep(.54, .5, w)), fever * .9);
           }
           c += vec3(.75, .85, 1.) * flash * (.35 + .5 * fbm(flat2 * 2.));
           if (fold > 0.) {
@@ -279,7 +310,7 @@ export function createWorld(stage, settings = {}) {
         )
     shader.fragmentShader =
       `varying vec3 spot, hill;
-      ${place} ${noise} ${skin(!low)}
+      ${place} ${noise} ${skin(!low)} ${party}
       uniform vec3 floorA[${COUNT}], floorB[${COUNT}], floorC[${COUNT}]; uniform float bare[${COUNT}];
       uniform vec2 flatSkin[${COUNT}], steepSkin[${COUNT}];
       const vec3 X = vec3(1., 0., 0.), Y = vec3(0., 1., 0.), Z = vec3(0., 0., 1.);
@@ -317,6 +348,7 @@ export function createWorld(stage, settings = {}) {
               float hot = smoothstep(.13 + .07 * wide, .0, k), warm = smoothstep(.42, .0, k); float pulse = .75 + .4 * sin(time * 1.3 + n * 14.);
               tone *= .62 + .7 * n; shine = (c3 * warm * warm * .35 + mix(c3, vec3(1., .72, .2), hot * hot) * hot * 2.6 * pulse) * low2; }
           }
+          vec3 dance = flow(spot.xz); tone = mix(tone, (dot(tone, vec3(.4)) + .1) * dance * 2., fever * .8); shine += dance * .07 * fever + shock(spot.xz);
           diffuseColor.rgb = tone * mix(1., pit, .85);`,
         )
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gloss;')
@@ -345,7 +377,7 @@ export function createWorld(stage, settings = {}) {
       )
     shader.fragmentShader =
       `varying vec3 spot;
-      ${place} ${noise} ${skin(!low)}
+      ${place} ${noise} ${skin(!low)} ${party}
       uniform vec3 accent; uniform float surge; uniform vec3 roadA[${COUNT}], roadB[${COUNT}], roadC[${COUNT}]; uniform vec2 pathSkin[${COUNT}];
       const vec3 X = vec3(1., 0., 0.), Y = vec3(0., 1., 0.), Z = vec3(0., 0., 1.);
       float line(float d, float w) { float e = fwidth(d); return 1. - smoothstep(w - e, w + e, abs(d)); }
@@ -383,6 +415,8 @@ export function createWorld(stage, settings = {}) {
           if (id < 11) { float row = p.y - 17. - 36. * floor((p.y - 17.) / 36. + .5); float r = length(vec2(p.x, row));
             float mark = max(line(r - 3.2, .2), line(r - 6.6, .12)) * step(2., p.y) * smoothstep(.2, .55, pit + .2 * f);
             tone = mix(tone, id == 0 ? vec3(.95) : c3, mark * .6); shine += c3 * mark * (id > 5 ? .5 : .05); }
+          { vec3 dance = hue((p.y - along) * .014 - time * .7); dance *= dance; float lane = smoothstep(4.4, 4.1, side) * .5 + smoothstep(8.9, 8.6, side) * .5;
+            tone = mix(tone, dance * (.22 + .5 * lane), fever * .92); shine += dance * (.05 + .2 * lane) * fever; if (fever > .5 || id < 11) { shine += shock(spot.xz); } if (fever > .5) alpha = 1.; }
           if (alpha < .5) discard;
           diffuseColor.rgb = tone * mix(1., pit, id == 10 ? 0. : .8);`,
         )
@@ -460,7 +494,7 @@ export function createWorld(stage, settings = {}) {
     shader.fragmentShader =
       `varying vec3 spot, hill, wrap; varying float arc;
       ${place} ${noise} ${skin(false)}
-      uniform vec3 railA[${COUNT}]; uniform float railGlow[${COUNT}]; uniform vec4 kerbSkin[${COUNT}];
+      uniform float fever; uniform vec3 railA[${COUNT}]; uniform float railGlow[${COUNT}]; uniform vec4 kerbSkin[${COUNT}];
       vec3 wheel(float h) { return .5 + .5 * cos(6.28318 * (h + vec3(0., .33, .67))); }
       ` +
       shader.fragmentShader
@@ -476,6 +510,7 @@ export function createWorld(stage, settings = {}) {
           if (id == 2) tone *= 1.25; if (id == 3) gloss = .7; if (id == 5) { gloss = .35; tone *= .7; }
           if (id == 4) { float hot = smoothstep(.62, .36, pit) * smoothstep(1.5, -.2, spot.y); shine = railA[4] * hot * 2.4 * (.8 + .3 * sin(time * 1.6 + n * 12.)); }
           if (id == 6) { tone = mix(vec3(.5, .64, .96), vec3(.95, .93, .96), high); shine = vec3(.05, .06, .1) + vec3(.16, .07, .02) * max(0., out3.y); gloss = 1.; bump *= .45; }
+          if (fever > 0.) { vec3 dance = wheel((spot.z + along) * .02 + time * .8); tone = mix(tone, dance, fever * .8); shine += dance * fever * .4; }
           if (id >= 7 && id < 10) { float strip = smoothstep(.5, .62, out3.y) * smoothstep(.2, .3, .5 - abs(fract(spot.z / 9.) - .5) + .18); metal = .6; gloss = .35; tone *= .8; shine = railA[id] * railGlow[id] * strip; }
           if (id == 10) { tone = wheel(spot.z * .012 + n * .8 - time * .2); shine = tone * tone * .9; gloss = .1; metal = .4; }
           
@@ -610,6 +645,20 @@ export function createWorld(stage, settings = {}) {
     look.warp.value = depth - run.z * rate
     look.depth.value = depth
     look.surge.value = frame.surge ?? 0
+    look.fever.value = frame.fever ?? 0
+    // The last three hits, each a wave that fades in under a second.
+    let wave = 0
+    if (!settings.reduced)
+      for (let n = run.events.length - 1; n >= 0 && wave < 3; n--) {
+        const e = run.events[n]
+        const age = (run.time - e.time) / 0.85
+        if (age > 1) break
+        const color = e.type === 'hoop' ? a.hoops[0] : WAVES[e.type]
+        if (color === undefined || (e.type === 'bounce' && !e.extra)) continue
+        look.waves.value[wave].set(e.x, -e.z, age, e.type === 'hoop' ? 0.7 : 1)
+        look.waveColor.value[wave++].setHex(color)
+      }
+    for (; wave < 3; wave++) look.waves.value[wave].w = 0
     mix(a.hoops[0], b.hoops[0], look.accent.value)
     mix(SKIES[i][0], SKIES[next][0], look.top.value)
     mix(SKIES[i][1], SKIES[next][1], look.middle.value)
@@ -629,6 +678,7 @@ export function createWorld(stage, settings = {}) {
     mix(a.light, b.light, glow)
     // Light falls over your left shoulder, so what you fly towards is lit.
     direction.set(-0.72, 0.85, 0.5).normalize()
+    if (look.fever.value > 0.01) glow.lerp(to.setHSL((time * 0.4) % 1, 1, 0.62), 0.6 * look.fever.value)
     stage.light(run.z, direction, glow, num('power') + strike * 3)
 
     // Swoop harder the deeper you go, and roll right over in the 4th dimension.

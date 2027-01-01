@@ -17,7 +17,7 @@ import {
 import { KINDS, STYLES } from '../src/arcade-style.js'
 import { fresh, load, persist } from '../src/save.js'
 
-const plain = { skin: 'basic', flair: { trail: 'ribbon', aura: 'none', impact: 'spark' } }
+const plain = { skin: 'basic', flair: { trail: 'none', aura: 'none', impact: 'none' } }
 const everything = KINDS.flatMap((kind) => STYLES[kind].map((style) => ({ kind, ...style })))
 
 function memory() {
@@ -54,9 +54,9 @@ test('a new player wears the free styles and owns nothing else', () => {
   assert.deepEqual(outfit(save), plain)
   assert.deepEqual(arcade(save).styles, {
     disc: [],
-    trail: ['ribbon'],
+    trail: ['none'],
     aura: ['none'],
-    impact: ['spark'],
+    impact: ['none'],
   })
 })
 
@@ -99,8 +99,8 @@ test('one style per kind is worn, and the free ones are always there to go back 
   assert.equal(outfit(save).skin, 'lava')
   assert.ok(wearStyle(save, 'disc', null))
   assert.equal(outfit(save).skin, 'swirl')
-  assert.ok(wearStyle(save, 'trail', 'ribbon'))
-  assert.equal(outfit(save).flair.trail, 'ribbon')
+  assert.ok(wearStyle(save, 'trail', 'none'))
+  assert.equal(outfit(save).flair.trail, 'none')
   const { gems } = arcade(save)
   assert.ok(wearStyle(save, 'disc', 'lava'))
   assert.equal(arcade(save).gems, gems)
@@ -149,11 +149,11 @@ test('styles survive a reload and a damaged entry only loses itself', () => {
   const a = arcade(again)
   assert.deepEqual(a.styles, {
     disc: ['eye', 'neon'],
-    trail: ['ribbon', 'ink'],
+    trail: ['none', 'ink'],
     aura: ['none', 'moons'],
-    impact: ['spark'],
+    impact: ['none'],
   })
-  assert.deepEqual(a.worn, { disc: 'eye', trail: 'ribbon', aura: 'moons', impact: 'spark' })
+  assert.deepEqual(a.worn, { disc: 'eye', trail: 'none', aura: 'moons', impact: 'none' })
   assert.equal(a.gems, arcade(save).gems)
 })
 

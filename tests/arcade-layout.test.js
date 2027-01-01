@@ -75,6 +75,8 @@ test('gates remain steerable, split routes stay clear and pickups do not overlap
       }
     }
   }
+  // A gem or a fever charge may turn up too. Their own test covers how often.
+  for (const rare of ['gem', 'wild']) seen.delete(rare)
   assert.deepEqual(seen, new Set(['hoop', 'coin', 'trampoline', 'bomb', 'rocket']))
 })
 
@@ -83,7 +85,7 @@ test('each gap holds one toy, apart from the opening runway that catches every l
     const run = { seed, z: 0 }
     const seen = new Map()
     for (run.z = 0; run.z < 1500; run.z += 100)
-      for (const o of populate(run)) if (!['hoop', 'coin'].includes(o.type)) seen.set(o.id, o)
+      for (const o of populate(run)) if (!['hoop', 'coin', 'wild'].includes(o.type)) seen.set(o.id, o)
     const rows = Map.groupBy(seen.values(), (o) => o.row)
     for (const [row, toys] of rows) {
       if (row === 2 || row === 3) assert(toys.every((o) => o.type === 'trampoline' && Math.abs(o.x) < 1))
@@ -92,8 +94,9 @@ test('each gap holds one toy, apart from the opening runway that catches every l
   }
 })
 
-test('gems are extremely rare, never in the opening and never beyond reach', () => {
+test('gems are extremely rare, fever charges rarer still, and neither is out of reach', () => {
   let gems = 0,
+    charges = 0,
     rows = 0
   for (let seed = 0; seed < 400; seed++) {
     const seen = new Map()
@@ -101,10 +104,12 @@ test('gems are extremely rare, never in the opening and never beyond reach', () 
     for (run.z = 0; run.z < 3600; run.z += 100) for (const o of populate(run)) seen.set(o.id, o)
     rows += new Set([...seen.values()].map((o) => o.row)).size
     for (const o of seen.values()) {
-      if (o.type !== 'gem') continue
-      gems++
+      if (o.type !== 'gem' && o.type !== 'wild') continue
+      if (o.type === 'gem') gems++
+      else charges++
       assert(o.row > 5 && Math.abs(o.x) <= 9 && o.y < 12)
     }
   }
   assert(gems > 0 && gems / rows < 0.0035, `${gems} gems in ${rows} rows`)
+  assert(charges > 0 && charges < gems * 0.7, `${charges} charges, ${gems} gems`)
 })

@@ -47,8 +47,8 @@ window.card = async (kind, id, width, height) => {
   scene.environment = new T.PMREMGenerator(gpu).fromScene(room, 0.02, 0.1, 100).texture
   scene.environmentIntensity = 0.6
   const rider = createRider(scene, settings)
-  // Ribbons and sparks are the game's own default effects.
-  const classic = ['ribbon', 'spark'].includes(id) ? createEffects(scene, settings) : null
+  // The rainbow trail and confetti are drawn with the game's own effects.
+  const classic = ['rainbow', 'confetti'].includes(id) ? createEffects(scene, settings) : null
   if (classic) await new Promise((done) => setTimeout(done, 400))
   const { from, at, fov, speed, crawl } = { ...shots[kind], ...(id === 'echo' && { crawl: 0.75 }) }
   const camera = new T.PerspectiveCamera(fov, width / height, 0.1, 200)
@@ -56,7 +56,7 @@ window.card = async (kind, id, width, height) => {
   Object.assign(run, { objects: [], y: 8, vx: 0, vy: 0, vz: speed })
   const dt = 1 / 60
   const hit = 1.2
-  const end = kind === 'impact' ? hit + ({ implode: 0.14, spark: 0.12 }[id] ?? 0.24) : 1.5
+  const end = kind === 'impact' ? hit + ({ implode: 0.14, confetti: 0.16 }[id] ?? 0.24) : 1.5
   for (let t = 0; t < end; t += dt) {
     run.time += dt
     run.z += speed * crawl * dt
@@ -67,7 +67,7 @@ window.card = async (kind, id, width, height) => {
     camera.updateMatrixWorld()
     if (kind === 'impact' && run.time >= hit && !run.events.length)
       run.events.push({ type: 'hoop', x: 0, y: run.y, z: run.z, time: run.time, combo: 1, points: 200 })
-    const flair = { trail: 'none', aura: 'none', impact: 'spark', [kind]: id }
+    const flair = { trail: 'none', aura: 'none', impact: 'none', [kind]: id }
     const frame = { run, phase: 'flight', clock: run.time, dt, skin: 'basic', flair, camera, disc: rider.model, objects: [] }
     rider.update(frame)
     classic?.update(frame)

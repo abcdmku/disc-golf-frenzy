@@ -65,7 +65,7 @@ function prepare(shot) {
     aim: shot.aim ?? 0,
     power: shot.power ?? 1,
     skin: shot.skin ?? 'basic',
-    flair: { trail: shot.trail ?? 'ribbon', aura: shot.aura ?? 'none', impact: shot.impact ?? 'spark' },
+    flair: { trail: shot.trail ?? 'none', aura: shot.aura ?? 'none', impact: shot.impact ?? 'none' },
     phase: shot.phase ?? (ready ? 'ready' : 'flight'),
     clock: shot.clock ?? 2.3,
     draw: shot.draw ?? 0,

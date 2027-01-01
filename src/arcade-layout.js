@@ -62,6 +62,8 @@ const HOOP = 17
 // A Gem is a real find: about one row in five hundred, never in the opening, and
 // off to the side so you have to go and get it.
 const GEM_ODDS = 0.002
+// A Rainbow Fever charge is rarer still.
+const WILD_ODDS = 0.0008
 
 function spawn(objects, seed, row) {
   const rng = randomStream(seed ^ Math.imul(row + 1, 0x85ebca6b))
@@ -109,6 +111,8 @@ function spawn(objects, seed, row) {
         add('coin', x, y, z, 1)
     }
   }
+  const luck = randomStream(seed ^ Math.imul(row + 1, 0x1b873593))
+  if (row > 5 && luck() < WILD_ODDS) add('wild', side(luck) * (3 + luck() * 4), 7 + luck() * 4, -9, 2.2)
   batch.sort((a, b) => a.z - b.z)
   batch.forEach((o, i) => {
     o.id = row * 16 + i + 1

@@ -44,6 +44,8 @@ const colors = {
   dive: [coral, white, 0xff8134],
   finish: confetti,
   bomb: [0xff4513, 0xff9a0b, gold],
+  fever: confetti,
+  wild: confetti,
   trampoline: [mint, blue, white],
   rocket: [0xff572a, gold, white],
   gate: [purple, coral, blue],
@@ -72,7 +74,7 @@ function layer(name, geometry, config, order) {
 // World-aligned shockwaves, billboards, sparks and peripheral speed lines
 // use the same batch. Screen-space lines stay confined to the outer frame.
 function makeSprites() {
-  const capacity = 900
+  const capacity = 1400
   const geometry = new T.InstancedBufferGeometry()
   geometry.setAttribute(
     'position',
@@ -329,7 +331,7 @@ export function createEffects(scene, settings) {
   // Pickups in the magnet's extended reach arc into the rider. Follow their
   // path to the current disc position so steering cannot break the beam.
   function attract(run, e, t) {
-    if (t >= 0.22 || !run.levels?.magnet) return
+    if (t >= 0.22 || !(run.levels?.magnet || run.fever)) return
     for (const o of run.objects) {
       if (o.id !== e.objectId) continue
       const u = unit(t / 0.22)
@@ -354,7 +356,7 @@ export function createEffects(scene, settings) {
 
   // Reconstruct a burst from its seeded event age. A slow frame can skip
   // across several pickups without losing any of their distinct signatures.
-  function burst(run, e, id) {
+  function burst(run, e, id, party) {
     const t = now - e.time
     if (t < 0 || t > 0.92) return
     const type = e.extra === 'slam' || e.extra === 'skip' ? 'slam' : e.type
@@ -373,7 +375,13 @@ export function createEffects(scene, settings) {
     const age = unit(t / life)
     const rise = 1 - (1 - age) ** 3
     const alpha = 1 - smoothstep(age, 0.19, 1)
-    const radius = coin ? 1.2 : boom ? 7 : ground ? 5 : 5.6
+    // Confetti is bought, or free while fever lasts. Without it a hit shows
+    // only what really happens: a bomb still explodes.
+    if (!party && !boom) {
+      if (coin) attract(run, e, t)
+      return
+    }
+    const radius = coin ? 1.2 : type === 'fever' ? 11 : boom ? 7 : ground ? 5 : 5.6
     const r = 0.22 + radius * rise
     const color = palette[0]
     if (settings.reduced) {
@@ -411,7 +419,31 @@ export function createEffects(scene, settings) {
         )
       }
     }
-    const count = Math.round((coin ? 8 : flare ? 20 : boom ? 56 : type === 'hoop' ? 50 : 40) * density)
+    if (type === 'hoop' && t < 0.5) {
+      // Spokes of light fly off the hoop.
+      const go = unit(t / 0.5)
+      for (let i = 0; i < 16; i++) {
+        const a = (TAU * i) / 16 + 0.1
+        const far = 4 + 9 * (1 - (1 - go) ** 2)
+        draw(
+          RAY,
+          x + cos(a) * far,
+          y + sin(a) * far,
+          z,
+          0.16,
+          1.7 * (1 - go) + 0.3,
+          a - PI / 2,
+          i % 2 ? white : sample(palette),
+          1 - go,
+        )
+      }
+    }
+    if (type === 'hoop' && (e.combo >= 3 || run.fever > 0)) fireworks(e, t)
+    const count = Math.round(
+      (party ? 1 : 0) *
+        (type === 'fever' ? 110 : coin ? 8 : flare ? 20 : boom ? 56 : type === 'hoop' ? 50 : 40) *
+        density,
+    )
     for (let i = 0; i < count; i++) {
       const a = (TAU * (i + random())) / count
       const c = cos(a),
@@ -445,11 +477,42 @@ export function createEffects(scene, settings) {
     }
   }
 
+  // A chain sets off fireworks over the road ahead.
+  function fireworks(e, t) {
+    for (let j = 0; j < 3; j++) {
+      const age = (t - 0.07 * j) / 0.8
+      const side = (j % 2 ? 1 : -1) * (9 + random() * 9)
+      const cx = e.x * 0.4 + side,
+        cy = 11 + random() * 8,
+        cz = -e.z - 34 - random() * 26,
+        tone = sample(confetti)
+      const rays = Math.round(20 * density)
+      for (let i = 0; i < rays; i++) {
+        const a = (TAU * (i + random() * 0.5)) / rays,
+          pace = 0.7 + 0.6 * random()
+        if (age <= 0 || age >= 1) continue
+        const far = 7.5 * pace * (1 - (1 - age) ** 3)
+        draw(
+          i % 3 ? RAY : STAR,
+          cx + cos(a) * far,
+          cy + sin(a) * far - 2.2 * age * age,
+          cz,
+          0.16,
+          i % 3 ? 1 : 0.34,
+          a - PI / 2,
+          i % 4 ? tone : white,
+          1 - age * age,
+        )
+      }
+      if (age > 0 && age < 0.3) draw(LIGHT, cx, cy, cz, 6, 6, 0, tone, 0.8 * (1 - age / 0.3))
+    }
+  }
+
   function streaks(run) {
     if (settings.reduced || run.done) return
     const power = unit((run.vz - 25) * 0.022 + heat * 0.68)
     if (power < 0.04) return
-    const count = Math.round(64 * density)
+    const count = Math.round(96 * density)
     for (let i = 0; i < count; i++) {
       const a = i * 2.3999632
       const t = (now * (1.53 + power + 0.4 * sin(i)) + i * 0.3561) % 1
@@ -475,7 +538,7 @@ export function createEffects(scene, settings) {
   function wake(frame) {
     const { run: r, skin, surge = 0 } = frame
     const color = skins[skin] ?? skins.basic
-    const fever = r.combo >= 3
+    const fever = r.fever > 0
     const warp = !!r.gate
     const burn = r.rocket > 0 || r.boosting
     const flying = unit(r.vz / 12) * (1 - smoothstep(settle, 0, 0.24))
@@ -490,10 +553,10 @@ export function createEffects(scene, settings) {
       }
     }
     if (length < 2 || !flying) return
-    // A bought trail replaces the ribbons.
-    const plain = settings.reduced || (frame.flair?.trail ?? 'ribbon') === 'ribbon'
-    const max = settings.reduced ? 2.7 : 7 + 3 * heat + 2 * Number(fever)
-    for (let strand = -1; plain && strand <= 1; strand++) {
+    // The rainbow is bought with gems, or free while fever lasts.
+    const rainbow = fever || frame.flair?.trail === 'rainbow'
+    const max = settings.reduced ? 2.7 : 7 + 3 * heat + 6 * Number(fever)
+    for (let strand = -1; rainbow && strand <= 1; strand++) {
       if (settings.reduced && strand) continue
       const gem = !strand
       let dist = 0
@@ -501,7 +564,11 @@ export function createEffects(scene, settings) {
         if (i) dist += past[i - 1].distanceTo(past[i])
         const u = unit(dist / max)
         const wave = settings.reduced ? 0 : 0.23 * sin(dist * 1.37 - now * 10.8)
-        const radius = settings.reduced ? (gem ? 0.3 : 0.085) : (gem ? 0.5 : 0.17) * (1 + 0.35 * surge)
+        const radius = settings.reduced
+          ? gem
+            ? 0.3
+            : 0.085
+          : (gem ? 0.5 : 0.17) * (1 + 0.35 * surge + 0.9 * Number(fever))
         const w = radius * (1 - u * 0.8) * (1 + heat * 0.25)
         const pivot = strand * (0.49 + 0.48 * u + wave * u) + wave * u * 0.51
         point.copy(past[i])
@@ -557,6 +624,25 @@ export function createEffects(scene, settings) {
         )
       }
     }
+    if (fever) {
+      // Rings of every colour peel off the disc.
+      draw(LIGHT, r.x, r.y, -r.z + 0.4, 3.4, 3.4, 0, tint.setHSL((now * 0.8) % 1, 1, 0.6).getHex(), 0.75)
+      for (let i = 0; i < 5; i++) {
+        const u = (now * 1.9 + i * 0.2) % 1
+        const w = 0.9 + u * 4.6
+        draw(
+          RING,
+          r.x,
+          r.y,
+          -r.z + u * 7,
+          w,
+          w,
+          0,
+          tint.setHSL((now * 0.8 + i * 0.2) % 1, 1, 0.6).getHex(),
+          (1 - u) * 0.4,
+        )
+      }
+    }
     if (warp) {
       for (let i = 0; i < 4; i++) {
         const u = (now * 3.1 + i * 0.25) % 1
@@ -590,13 +676,14 @@ export function createEffects(scene, settings) {
       else origin.set(run.x, run.y, -run.z)
       stamps.focus(frame.camera, origin)
       let intensity = run.boosting || run.diving || run.rocket > 0 || run.gate ? 1 : 0
-      if (now < 0.92) burst(run, launch, -1)
+      const party = frame.flair?.impact === 'confetti' || run.fever > 0
+      if (now < 0.92) burst(run, launch, -1, party)
       for (let i = run.events.length - 1; i >= 0; i--) {
         const e = run.events[i]
         if (now - e.time > 0.92) break
         if (e.type !== 'coin' && e.type !== 'miss')
           intensity = Math.max(intensity, 1 - 2.5 * (now - e.time))
-        burst(run, e, i)
+        burst(run, e, i, party || ['fever', 'wild'].includes(e.type))
       }
       heat += (intensity - heat) * (1 - exp(-dt * 17))
       wake(frame)

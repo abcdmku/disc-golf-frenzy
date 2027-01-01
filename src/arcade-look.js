@@ -35,7 +35,7 @@ export function createStage(canvas, context, settings) {
       }),
     )
     render = new RenderPass(scene, null)
-    bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.3, 0.55, 0.95)
+    bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.36, 0.55, 0.95)
     shade = new ShadePass()
     composer.addPass(render)
     composer.addPass(shade)
@@ -64,8 +64,25 @@ export function createStage(canvas, context, settings) {
       } else return
     }
   }
+  // Shaders take seconds to compile on some computers. Do it in the background
+  // with the page still responsive, and hold the first picture until they're in.
+  let state = 'new'
+  function prepared(camera) {
+    if (state === 'new') {
+      state = 'busy'
+      const before = gpu.getRenderTarget()
+      gpu.setRenderTarget(composer?.readBuffer ?? null)
+      gpu.compileAsync(scene, camera).then(
+        () => (state = 'ready'),
+        () => (state = 'ready'),
+      )
+      gpu.setRenderTarget(before)
+    }
+    return state === 'ready'
+  }
   let key
   return {
+    prepared,
     admit(meshes, done) {
       const maps = new Set()
       for (const { material: m } of meshes)
@@ -109,12 +126,13 @@ export function createStage(canvas, context, settings) {
         o.frustumCulled = culled
       }
     },
-    render(camera, surge = 0) {
+    render(camera, surge = 0, fever = 0) {
       gpu.info.reset()
       usher(camera)
       if (!composer) return gpu.render(scene, camera)
       render.camera = shade.camera = camera
       punch.surge = surge
+      punch.fever = fever
       composer.render()
     },
     dispose() {

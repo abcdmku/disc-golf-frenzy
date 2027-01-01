@@ -590,3 +590,32 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Rainbow Fever stands apart: it's used up, not equipped. */
+.fg-garage .fg-fever {
+  margin-bottom: 11px;
+  border-color: transparent;
+  background:
+    linear-gradient(135deg, #fff, #fff4fc) padding-box,
+    linear-gradient(90deg, #ff3b5c, #ff9a1f, #ffe52e, #3dff8f, #2fd6ff, #8a5cff, #ff4fd8) border-box;
+}
+.fg-fever .fg-icon {
+  color: white;
+  background: linear-gradient(135deg, #ff3b5c, #ff9a1f, #3dd68f, #2f9bff, #8a5cff, #ff4fd8);
+}
+.fg-fever .fg-actions {
+  grid-column: auto;
+  flex-direction: column;
+}
+.fg-owned {
+  color: #d01f9a;
+}
+@media (max-width: 680px) {
+  .fg-garage .fg-fever {
+    grid-template-columns: 56px 1fr;
+  }
+  .fg-fever .fg-actions {
+    grid-column: 1/-1;
+    flex-direction: row;
+  }
+}

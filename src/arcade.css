@@ -1231,3 +1231,121 @@
 .fr-journey i.on {
   background: #ffe14a;
 }
+
+/* Rainbow Fever: a running border, a time bar, and every number in colour. */
+.fr {
+  --rainbow: linear-gradient(
+    90deg,
+    #ff3b5c,
+    #ff9a1f,
+    #ffe52e,
+    #3dff8f,
+    #2fd6ff,
+    #8a5cff,
+    #ff4fd8,
+    #ff3b5c
+  );
+}
+.fr-fever:after {
+  box-shadow: none;
+  padding: clamp(7px, 1.3vmin, 14px);
+  box-sizing: border-box;
+  background: var(--rainbow) 0 0 / 200% 100%;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: fr-rainbow 1.6s linear infinite;
+}
+.fr-party {
+  position: absolute;
+  top: 14.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(24em, 62vw);
+  display: grid;
+  gap: 0.5em;
+  justify-items: center;
+  padding: 0.6em 1.1em 0.8em;
+  border-radius: 1.4em;
+  background: #191035cc;
+}
+.fr-party[hidden] {
+  display: none;
+}
+.fr-party b {
+  font: 400 2.5em/1 var(--comic);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: transparent;
+  background: var(--rainbow) 0 0 / 200% 100%;
+  background-clip: text;
+  filter: drop-shadow(0 0.06em 0 var(--night)) drop-shadow(0 0 0.06em var(--night));
+  animation: fr-rainbow 1.1s linear infinite;
+}
+.fr-party i {
+  width: 100%;
+  height: 0.8em;
+  border-radius: 1em;
+  border: 0.2em solid var(--night);
+  box-sizing: content-box;
+  background: var(--rainbow) 0 0 / 200% 100%;
+  transform-origin: left;
+  animation: fr-rainbow 1.1s linear infinite;
+}
+.fr-fever .fr-run-range strong {
+  color: #fff;
+  text-shadow:
+    0 0.055em #ff4fd8,
+    0 0.115em var(--night);
+}
+@keyframes fr-rainbow {
+  to {
+    background-position: -200% 0;
+  }
+}
+.fr-btn.fr-rainbow:not(.empty) {
+  background: var(--rainbow) 0 0 / 200% 100%;
+  animation: fr-rainbow 2s linear infinite;
+  text-shadow: 0 0.1em 0.15em #191035;
+}
+.fr-run-range strong {
+  transition: scale 0.16s;
+}
+.fr-hot .fr-run-range strong {
+  scale: 1.14;
+}
+.fr-pop.chain b {
+  font-size: calc(3em * var(--size, 1));
+  color: #fff;
+  text-shadow:
+    0 0.05em #ff4fd8,
+    0 0.115em var(--night);
+}
+.fr-pop.fever b {
+  font-size: 3.4em;
+  color: #fff;
+  text-shadow:
+    0 0.05em #ff4fd8,
+    0 0.1em #8a5cff,
+    0 0.15em var(--night);
+}
+.reduce .fr-fever:after,
+.reduce .fr-party b,
+.reduce .fr-party i,
+.reduce .fr-btn.fr-rainbow {
+  animation: none;
+}
+
+.fr-btn.fr-rainbow[hidden] {
+  display: none;
+}
+.fr-earned .wild svg {
+  color: #ff4fd8;
+}
+
+@media (max-width: 680px) and (orientation: portrait) {
+  .fr-party {
+    top: 18.5%;
+  }
+}

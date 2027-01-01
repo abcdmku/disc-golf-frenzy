@@ -8,7 +8,7 @@ A throw starts on an ordinary course and travels through twelve lands. Each begi
 
 Every land is a row in three tables: its light, colours and surfaces in [arcade-lands.js](../src/arcade-lands.js), what stands where in [arcade-scenery.js](../src/arcade-scenery.js), and its clouds in [arcade-clouds.js](../src/arcade-clouds.js). [Models and textures](models.md) covers how the pieces are made.
 
-Six things can be hit: hoops, coins, bounce pads, poppers, swooshes and the occasional gem. The lands are scanned and detailed, so these are the opposite: fat, glossy toys in bright colours with a dark outline ([arcade-shapes.js](../src/arcade-shapes.js)). Prints, stitching, lamps and springs are drawn in the shader ([arcade-craft.js](../src/arcade-craft.js)), so they stay crisp and cost no downloads. Each land gives its hoops two colours and a print of their own, and a bright band inside shows the exact opening. Rings on the ground under each row help with aiming.
+Six things can be hit: hoops, coins, bounce pads, poppers, swooshes, the occasional gem and, more rarely still, a Rainbow Fever charge. The lands are scanned and detailed, so these are the opposite: fat, glossy toys in bright colours with a dark outline ([arcade-shapes.js](../src/arcade-shapes.js)). Prints, stitching, lamps and springs are drawn in the shader ([arcade-craft.js](../src/arcade-craft.js)), so they stay crisp and cost no downloads. Each land gives its hoops two colours and a print of their own, and a bright band inside shows the exact opening. Rings on the ground under each row help with aiming.
 
 The simulation flies over a straight, flat track. The renderer bends everything ahead of the disc ([arcade-bend.js](../src/arcade-bend.js)), so the road can swoop, dive and roll over without changing play.
 
@@ -20,7 +20,8 @@ Rosters and prices are plain tables in [arcade-discs.js](../src/arcade-discs.js)
 
 - **Coins** come from playing. Each land multiplies a run's pay by 1.7, then the disc's own multiplier applies.
 - **Gems** are the premium currency. About one throw in 33 finds one. Each of the 11 lands past the Home Course pays once, from 1 gem in the Deep Forest to 50 in the Singularity, 134 in all.
-- **Styles** cost gems only. A gem disc goes over the coin disc in play, which still decides how a throw flies and what it pays. Nothing in the simulation can see what's equipped.
+- **Rainbow Fever** is used up, not equipped. A charge costs 40 gems, or 100 for three, and about one throw in 80 finds one. It lasts six seconds plus 0.1 for every hoop. A pilot in the simulation follows one smooth curve through the middle of each hoop, so it can't miss. Coins count triple.
+- **Styles** cost gems only. New players own no trail and no impact. A gem disc goes over the coin disc in play, which still decides how a throw flies and what it pays. Nothing in the simulation can see what's equipped.
 - Nothing bought with gems is random. Every eighth wormhole is a supernova that skips half as far again, and the game counts down to it.
 
 `node tools/arcade-balance.mjs` plays whole careers with the real code. Median throw at which each milestone arrives:
@@ -29,12 +30,12 @@ Rosters and prices are plain tables in [arcade-discs.js](../src/arcade-discs.js)
 | ------------------ | --------------: | ------------: | ------------------------: |
 | First purchase     |               1 |             1 |                         1 |
 | First gem purchase |              18 |             7 |                         6 |
-| The Glacier        |              31 |             7 |                        20 |
-| Storm Coast        |              90 |            26 |                        80 |
-| Leaving Earth      |             322 |            54 |                       240 |
-| The Nebula         |             641 |           105 |                       530 |
-| The Singularity    |           1,100 |           150 |                       920 |
-| Every disc         |           1,212 |           215 |                     1,145 |
+| The Glacier        |              28 |             7 |                        20 |
+| Storm Coast        |             102 |            30 |                        80 |
+| Leaving Earth      |             365 |            83 |                       280 |
+| The Nebula         |             840 |           148 |                       646 |
+| The Singularity    |             975 |           320 |                     1,280 |
+| Every disc         |           1,424 |           381 |                     1,324 |
 
 ## Saves
 

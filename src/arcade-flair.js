@@ -341,7 +341,7 @@ export function createFlair(scene, settings) {
   // --- Impacts ----------------------------------------------------------------
   const centre = new T.Vector3()
   function burst(id, e, big) {
-    if (id === 'spark') return
+    if (id === 'none' || id === 'confetti') return // the plain hit, and arcade-effects.js
     centre.set(e.x, e.y, -e.z)
     const n = floor((big ? 56 : 30) * (low ? 0.4 : 1) * (settings.particles ?? 1))
     const first = random()

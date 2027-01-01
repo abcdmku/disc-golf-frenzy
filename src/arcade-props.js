@@ -16,6 +16,7 @@ import {
   token,
   toy,
   toyTime,
+  twist,
 } from './arcade-shapes.js'
 
 // Everything the disc can hit, and the wormhole.
@@ -34,7 +35,8 @@ export function createProps(scene, settings) {
   const pose = new T.Object3D()
   const tint = new T.Color(),
     other = new T.Color(),
-    white = new T.Color(0xffffff)
+    white = new T.Color(0xffffff),
+    party = new T.Color()
   function pool(geometry, material, size, { colored = false, shadow = true, edge = null } = {}) {
     const mesh = new T.InstancedMesh(geometry, material, size)
     mesh.count = 0
@@ -124,6 +126,9 @@ export function createProps(scene, settings) {
     colored: true,
     shadow: false,
   })
+  const wild = pool(twist(low ? 72 : 150, low ? 8 : 14), toy({}, { lift: 0.5, craft: CRAFT.twist }), 2, {
+    edge,
+  })
   const rush = pool(swoosh(low ? 24 : 52, low ? 8 : 12), toy({}, { craft: CRAFT.swoosh }), 12, { edge })
 
   // Wormhole: a big violet ring spins out of nothing and locks round a swirl.
@@ -179,7 +184,7 @@ export function createProps(scene, settings) {
   const spin = new T.Quaternion(),
     burst = new T.Vector3(),
     up = new T.Vector3()
-  function update({ run, objects = run.objects, clock, surge }) {
+  function update({ run, objects = run.objects, clock, surge, fever = 0 }) {
     const still = settings.reduced
     const time = still ? 0 : clock
     for (const p of pools) p.count = 0
@@ -213,23 +218,24 @@ export function createProps(scene, settings) {
         const land = landAt(run.depth + (ahead * run.rate) / SPAN)
         const accents = LOOKS[land].hoops
         // The last land is meant to be dark.
-        const shine = land === END ? 0.3 : 1
+        const shine = (land === END ? 0.3 : 1) * (1 - 0.65 * fever)
+        const wear = (to) => {
+          to.setHex(accents[(o.row ?? 0) % 2])
+          return fever ? to.lerp(party.setHSL((time * 0.35 + o.id * 0.137) % 1, 1, 0.42), fever) : to
+        }
         pose.rotation.z = time * 0.25 * (o.id % 2 ? 1 : -1)
         prints.setX(hoop.count, land)
-        stamp(hoop, other.setHex(accents[(o.row ?? 0) % 2]).offsetHSL(0, 0.3, 0))
+        stamp(hoop, wear(other).offsetHSL(0, 0.3, 0))
         pose.position.z -= 0.3
-        stamp(
-          halo,
-          other.setHex(accents[(o.row ?? 0) % 2]),
-          shine * ((aim ? 1.3 : 0.8) + 0.7 * (surge ?? 0)),
-        )
+        stamp(halo, wear(other), shine * ((aim ? 1.3 : 0.8) + 0.7 * (surge ?? 0)))
         pose.position.z += 0.3
         // The next hoop is the brightest thing on the track.
-        other.setHex(accents[(o.row ?? 0) % 2]).lerp(white, 0.45)
+        wear(other).lerp(white, 0.45)
+        if (fever) other.lerp(white, 0.8 * fever)
         stamp(lining, other, aim ? 2.7 + 0.35 * sin(time * 7) : 1.6)
       } else if (o.type === 'coin') {
         if (o.hit) continue
-        pose.scale.setScalar(size * 1.05)
+        pose.scale.setScalar(size * (1.05 + 0.35 * fever))
         pose.rotation.set(0, time * 2.8 + o.id * 0.6, 0)
         stamp(coin)
       } else if (o.type === 'gem') {
@@ -242,6 +248,11 @@ export function createProps(scene, settings) {
         pose.position.y = 30
         pose.scale.set(1, 60, 1)
         stamp(beam)
+      } else if (o.type === 'wild') {
+        if (o.hit) continue
+        pose.position.y += 0.25 * sin(time * 2.2)
+        pose.rotation.set(0.3 * sin(time * 1.3), time * 1.8, time * 0.7)
+        stamp(wild)
       } else if (o.type === 'trampoline') {
         const squash = o.hit ? Math.exp(-wake * 9) * cos(wake * 34) : 0
         const sigh = still ? 0 : 0.03 * sin(time * 2.6 + o.id)
