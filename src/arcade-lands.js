@@ -3,11 +3,10 @@
 // shader patterns, and `wild` is how hard the track swoops. Surfaces name a
 // photo layer and how many metres one picture covers: `ground` has the flat
 // and the steep one, `path` is the road, and `kerb` adds how lumpy and how
-// wide the road's edge is. `ring` is what its hoops are made of.
+// wide the road's edge is. `hoops` holds the two colours its hoops wear.
 export const LOOKS = [
   {
     id: 'course',
-    ring: ['ring_wood', 'mossy'],
     ground: ['grass', 5.5, 'grass', 9],
     path: ['grass', 4.2],
     sky: [0x2f7fe6, 0x76b8f7, 0xd8eefc],
@@ -25,7 +24,6 @@ export const LOOKS = [
   },
   {
     id: 'forest',
-    ring: ['ring_wood', 'mossy'],
     ground: ['moss', 6.5, 'moss', 8],
     path: ['deck', 7],
     kerb: ['bark', 2.6, 0.34, 1.15],
@@ -44,7 +42,6 @@ export const LOOKS = [
   },
   {
     id: 'canyon',
-    ring: ['ring_rock', 'red'],
     ground: ['sand', 8, 'cliff', 15],
     path: ['slab', 11],
     kerb: ['cliff', 5, 0.95, 1.9],
@@ -63,7 +60,6 @@ export const LOOKS = [
   },
   {
     id: 'glacier',
-    ring: ['ring_ice', 'ice'],
     ground: ['snow', 11, 'ice', 17],
     path: ['ice', 13],
     kerb: ['snow', 6, 0.8, 2],
@@ -83,7 +79,6 @@ export const LOOKS = [
   },
   {
     id: 'volcano',
-    ring: ['ring_lava', 'basalt'],
     ground: ['basalt', 12, 'basalt', 15],
     path: ['tiles', 8],
     kerb: ['basalt', 5, 0.95, 1.9],
@@ -103,7 +98,6 @@ export const LOOKS = [
   },
   {
     id: 'storm',
-    ring: ['ring_wood', 'wet'],
     ground: ['pier', 8, 'pier', 8],
     path: ['pier', 7],
     kerb: ['bark', 3, 0.16, 1],
@@ -123,7 +117,6 @@ export const LOOKS = [
   },
   {
     id: 'clouds',
-    ring: ['ring_cloud', 'cloud'],
     ground: ['snow', 8, 'snow', 8],
     path: ['snow', 15],
     kerb: ['snow', 9, 1.5, 2.6],
@@ -144,7 +137,6 @@ export const LOOKS = [
   },
   {
     id: 'orbit',
-    ring: ['ring_cable', 'cable'],
     ground: ['plate', 8, 'plate', 8],
     path: ['plate', 9],
     kerb: ['plate', 5, 0, 1],
@@ -165,7 +157,6 @@ export const LOOKS = [
   },
   {
     id: 'belt',
-    ring: ['ring_rock', 'moon'],
     ground: ['plate', 8, 'plate', 8],
     path: ['plate', 9],
     kerb: ['plate', 5, 0, 1],
@@ -187,7 +178,6 @@ export const LOOKS = [
   },
   {
     id: 'nebula',
-    ring: ['ring_ice', 'geode'],
     ground: ['plate', 8, 'plate', 8],
     path: ['plate', 9],
     kerb: ['plate', 5, 0, 1],
@@ -209,7 +199,6 @@ export const LOOKS = [
   },
   {
     id: 'fourth',
-    ring: ['ring_cloud', 'chrome'],
     ground: ['ice', 8, 'ice', 8],
     path: ['ice', 12],
     kerb: ['ice', 5, 0.5, 1.2],
@@ -231,7 +220,6 @@ export const LOOKS = [
   },
   {
     id: 'singularity',
-    ring: ['ring_lava', 'lost'],
     ground: ['basalt', 8, 'basalt', 8],
     path: ['basalt', 12],
     kerb: ['basalt', 5, 0, 1],

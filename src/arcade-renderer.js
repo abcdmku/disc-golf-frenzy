@@ -200,7 +200,7 @@ export function createArcadeRenderer(canvas, settings) {
     tee,
     rider,
     marker(scene),
-    createProps(scene, settings, stage),
+    createProps(scene, settings),
     createEffects(scene, settings),
     createWarpFX(scene, settings),
   ]

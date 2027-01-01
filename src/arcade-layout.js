@@ -89,7 +89,7 @@ function spawn(objects, seed, row) {
       const x = dir * (row === 1 ? 1.5 : 1.8 + rng() * 6.5)
       add(pad ? 'trampoline' : 'bomb', x, pad ? 1.2 : 2.1, z, pad ? 2.9 : 2.5)
     } else {
-      // Or a slipstream in the air, between the two hoops or off to one side.
+      // Or a swoosh in the air, between the two hoops or off to one side.
       const near = rng() < 0.6
       const x = near ? (hoop.x + previous.x) * 0.5 : dir * (5 + rng() * 4)
       const y = near ? Math.max(8, (hoop.y + previous.y) * 0.5 + 1) : 8 + rng() * 7

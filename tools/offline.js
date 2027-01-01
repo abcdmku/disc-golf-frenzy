@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto'
 import { readFile, writeFile, readdir } from 'node:fs/promises'
 import { sep } from 'node:path'
 import { PLACES } from '../src/arcade-scenery.js'
-import { LOOKS } from '../src/arcade-lands.js'
 
 // frenzy.html was this game's address before it had the site to itself.
 await writeFile('dist/frenzy.html', await readFile('dist/index.html'))
@@ -22,12 +21,7 @@ const version = digest.digest('hex').slice(0, 16)
 const worker = await readFile('tools/worker.js', 'utf8')
 // The first two lands come with the game. The rest are large, so each one is
 // kept the first time you reach it.
-const early = new Set(
-  [0, 1]
-    .flatMap((i) => [...PLACES[i].map((r) => r.model), LOOKS[i].ring[0]])
-    .concat('ember')
-    .map((name) => `world/scans/${name}.glb`),
-)
+const early = new Set([0, 1].flatMap((i) => PLACES[i].map((r) => `world/scans/${r.model}.glb`)))
 const isLate = (path) => path.startsWith('world/scans/') && !early.has(path)
 const late = files.filter(isLate)
 await writeFile(

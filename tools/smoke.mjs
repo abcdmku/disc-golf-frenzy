@@ -146,7 +146,7 @@ async function newcomer() {
   await page.selectOption('[data-set=units]', 'm')
   await press('resume')
   assert.deepEqual(errors, [])
-  for (const model of ['oak', 'grass', 'giant', 'ring_wood', 'ember'])
+  for (const model of ['oak', 'grass', 'giant'])
     assert.ok(!absent.includes(model), `${model} should work offline`)
   console.log('New player, offline, throws, styles, reload, start over and settings passed')
   await context.close()

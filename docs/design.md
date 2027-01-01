@@ -8,7 +8,7 @@ A throw starts on an ordinary course and travels through twelve lands. Each begi
 
 Every land is a row in three tables: its light, colours and surfaces in [arcade-lands.js](../src/arcade-lands.js), what stands where in [arcade-scenery.js](../src/arcade-scenery.js), and its clouds in [arcade-clouds.js](../src/arcade-clouds.js). [Models and textures](models.md) covers how the pieces are made.
 
-Six things can be hit: hoops, coins, bounce pads, embers, slipstreams and the occasional gem. Hoops are made of whatever their land is made of, with a bright band inside that shows the exact opening. Rings on the ground under each row help with aiming.
+Six things can be hit: hoops, coins, bounce pads, poppers, swooshes and the occasional gem. The lands are scanned and detailed, so these are the opposite: fat, glossy toys in two or three flat colours with a dark outline ([arcade-shapes.js](../src/arcade-shapes.js)). Hoops wear two colours from their land, and a bright band inside shows the exact opening. Rings on the ground under each row help with aiming.
 
 The simulation flies over a straight, flat track. The renderer bends everything ahead of the disc ([arcade-bend.js](../src/arcade-bend.js)), so the road can swoop, dive and roll over without changing play.
 

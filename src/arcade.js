@@ -34,7 +34,7 @@ const action = (id, symbol, text) =>
 const captions = {
   bomb: 'POP!',
   trampoline: 'BOING!',
-  rocket: 'SLIPSTREAM!',
+  rocket: 'SWOOSH!',
   rockets: 'AFTERBURN!',
   charge: 'SHOCKWAVE!',
   spring: 'SECOND WIND!',
@@ -483,7 +483,7 @@ export function playArcade(ctx) {
      <div class="fr-info">
        <p><b>One throw. Go as far as you can.</b> Grab the disc, pull back for power and flick forward. A straight, fast flick adds speed. You can also hold Throw or Space and let go at full charge. Arrow keys set loft and aim.</p>
        <p>${ring}<span><b>Chain the hoops.</b> Steer with the arrows, A/D or a drag. Each hoop refills fuel. Miss one and the chain resets.</span></p>
-       <p>${icon('Zap', 36)}<span><b>Hold Boost</b> or Space to climb. Press <b>Slam</b> or S to dive for a rebound. Land on bounce stacks and poppers, and fly through slipstreams.</span></p>
+       <p>${icon('Zap', 36)}<span><b>Hold Boost</b> or Space to climb. Press <b>Slam</b> or S to dive for a rebound. Land on bounce pads and poppers, and fly through blue swooshes.</span></p>
        <p>${coin}<span><b>Coins</b> buy discs and upgrades. Rarer discs multiply every coin you earn.</span></p>
        <p>${gem}<span><b>Gems</b> are very rare. They unlock styles and powers like wormholes. Some powers get a button in flight (E, Q or R).</span></p>
        <small>Gamepad · Left stick aims and steers. A throws and boosts. B slams. Y, X and RB use powers. Start pauses.</small>

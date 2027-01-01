@@ -301,41 +301,6 @@ elif kind == "trunk":
             )
             rs.append(r * 0.085)
         parts.append(tube(pts, rs, 8))
-elif kind == "ring":
-    # A hoop: the hole is 1 across the radius, the matter sits outside it.
-    parts = []
-    t = j.get("thick", 0.13)
-    st = j.get("strands", 5)
-    for s in range(st):
-        pts = []
-        rs = []
-        tw = j.get("twist", 3)
-        ph = s / st * 6.283
-        n = 130
-        for q in range(n + 1):
-            a = q / n * 6.283
-            off = ph + a * tw
-            wob = 0.25 * math.sin(a * 5 + s * 2.1)
-            rr = 1 + t * 0.95 + t * 0.62 * math.cos(off) * (1 + wob)
-            y = t * 0.62 * math.sin(off) * (1 + wob)
-            pts.append([rr * math.cos(a), y, rr * math.sin(a)])
-            rs.append(t * j.get("strand", 0.42) * (1 + 0.28 * math.sin(a * 3 + s * 1.7)))
-        v, f = tube(pts, rs, 10)
-        parts.append((v, f))
-    for k in range(j.get("lumps", 0)):
-        a = k / j["lumps"] * 6.283 + R.uniform(-0.1, 0.1)
-        q = t * R.uniform(0.55, 1.05)
-        parts.append(
-            blob(
-                [
-                    (1 + t * 1.15) * math.cos(a),
-                    R.uniform(-0.25, 0.25) * t,
-                    (1 + t * 1.15) * math.sin(a),
-                ],
-                [q * R.uniform(0.8, 1.3), q, q * R.uniform(0.8, 1.3)],
-                2,
-            )
-        )
 elif kind == "log":
     L, r = j["span"]
     pts = [

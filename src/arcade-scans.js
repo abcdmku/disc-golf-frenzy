@@ -48,15 +48,6 @@ const DRESS = {
     lift: 1,
     hot: 1,
   },
-  ember: {
-    low: 0x120a0c,
-    mid: 0x4a3436,
-    high: 0xa87f6c,
-    keep: 0.1,
-    lift: 1,
-    hot: 2.4,
-    grit: ['basalt', 1.6],
-  },
   wet: {
     grit: ['basalt', 5],
     low: 0x081318,
@@ -68,8 +59,6 @@ const DRESS = {
     cap: 0x50702f,
     from: [0.72, 1.02],
   },
-  cloud: { low: 0xc23a72, mid: 0xff86a8, high: 0xffe9dc, keep: 0, lift: 1.3, gloss: 1, rim: 0xffc9a0 },
-  cable: { keep: 0.5, low: 0x171b28, mid: 0x77839c, high: 0xe4ecff, lift: 1.1 },
   moon: { grit: ['slab', 5], low: 0x24161f, mid: 0x8a6250, high: 0xf0cda2, keep: 0.1, lift: 1.15 },
   slate: { grit: ['basalt', 5], low: 0x10121f, mid: 0x4d5673, high: 0xb9c6e6, keep: 0.1, lift: 1.1 },
   geode: {
@@ -215,7 +204,7 @@ export function dress(source, name, fill = 0) {
           ${look.deep ? 'totalEmissiveRadiance += deep3 * (1. - facing * .5);' : ''}
           ${
             look.hot
-              ? `float heat = smoothstep(${look.hot > 1 ? '.62, .2' : '.34, .1'}, crease + (grain - .4) * .3)${look.hot > 1 ? '' : ' * smoothstep(30., 1., tall)'};
+              ? `float heat = smoothstep(.34, .1, crease + (grain - .4) * .3) * smoothstep(30., 1., tall);
           totalEmissiveRadiance += mix(vec3(1., .16, .01), vec3(1., .62, .12), heat) * heat * (2.2 + .6 * sin(time * 1.5 + tall * .4));`
               : ''
           }

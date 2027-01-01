@@ -1,6 +1,8 @@
 # Models and textures
 
-Rocks, trees, plants, statues and lost objects are scans of real things. Arches, giant trunks and hoops are grown in Blender and carved with scanned surfaces. Each model has a detailed mesh for close up and a small one for the distance, and both share the same pictures.
+Rocks, trees, plants, statues and lost objects are scans of real things. Arches and giant trunks are grown in Blender and carved with scanned surfaces. Each model has a detailed mesh for close up and a small one for the distance, and both share the same pictures.
+
+Hoops, coins and other items are built in code as simple, bright toys so they stand out. See [design](design.md).
 
 ## In the game
 
@@ -24,7 +26,7 @@ node tools/models/pack.mjs .tmp/models/out public/world/scans   # its header lis
 | Script       | Makes                                                             |
 | ------------ | ----------------------------------------------------------------- |
 | `scan.py`    | A game-sized scan, with the lost detail baked into its normal map |
-| `grow.py`    | Arches, rock spires, giant trunks and hoops                       |
+| `grow.py`    | Arches, rock spires and giant trunks                              |
 | `tree.py`    | A tree with a scanned trunk and a crown of twig pictures          |
 | `plant.py`   | Grass, ferns and flowers                                          |
 | `cloud.py`   | One lit cloud, which `atlas.mjs` packs with the others            |

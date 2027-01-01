@@ -7,8 +7,8 @@
 - Each notch on the throw meter makes a click. Letting go sounds a whoosh that deepens with power.
 - Every hoop raises the pitch of the next one up to ten links. Every fifth link adds a sparkle. Breaking a chain of two or more plays a soft descending cue.
 - Coins in a string get brighter and quieter. Pickups within 52 ms share a sound, so a magnet collecting a whole cluster stays comfortable. A gem has its own three-part chime.
-- Steering pans the rushing air. Speed and descent change its brightness. An engine loop joins in for Boost, slipstreams, Afterburn and an open wormhole, each with its own pitch, filter and volume.
-- Poppers, bounce stacks, slipstreams and plain bounces have individual sounds. A slam or a skip shot adds a blast to the rebound.
+- Steering pans the rushing air. Speed and descent change its brightness. An engine loop joins in for Boost, swooshes, Afterburn and an open wormhole, each with its own pitch, filter and volume.
+- Poppers, bounce pads, swooshes and plain bounces have individual sounds. A slam or a skip shot adds a blast to the rebound.
 - Afterburn, Shockwave, Second Wind and a chain saved by Steady Spin each have a cue.
 - Opening a wormhole plays a rising portal. Inside, the air and engine sweep across the stereo field as the disc speeds up. Ordinary wormholes spiral twice and supernovas open with a deep blast. A click marks the boost window. Catching it adds a springy impact, a bright chime and a surge in engine pitch. Each kind has its own exit sound, timed to the end of the jump in the simulation.
 - The end of a run plays a short confirmation and a clatter of chips. Pausing or leaving fades out active voices. Events that happen while muted, or while the bank is still loading, stay silent for good.
