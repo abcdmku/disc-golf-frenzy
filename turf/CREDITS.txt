@@ -1,0 +1,7 @@
+Leafy Grass (1K diffuse and OpenGL normal texture)
+Charlotte Baglioni, Poly Haven
+https://polyhaven.com/a/leafy_grass
+CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+
+Converted the original JPG tiles to WebP at quality 82 for delivery.
+Ground shaders tint, light and layer both tiles in world coordinates.
