@@ -1,20 +1,18 @@
 // Look-dev screenshots on the real GPU, in about three seconds.
 //
-//   node tools/look.mjs '{"z":120}' '{"ready":true,"skin":"shark"}'
-//   node tools/look.mjs '{"bench":"gadgets","show":"bomb","dist":5}'
+//   node tools/look.mjs '{"z":120}' '{"ready":true,"skin":"glow"}'
+//   node tools/look.mjs '{"bench":"props","show":"bomb","dist":5}'
 //
 // Every argument is one shot. All shots share a browser. Keys:
 //   out     file name under .tmp/look (default shot-N)
 //   size    [width, height] (default [1280, 720])
 //   low     true renders the low quality path
-// In a run: z, x, y, seed, skin, phase, ready, gate, warp (0-1), speed, clock,
+// In a run: depth (0 to 11, see src/arcade-journey.js), z, x, y, seed, skin, phase, ready, gate, warp (0-1), speed, clock,
 //   levels, powers, draw and snap (0-1, the throw), hoops (combo), cam ([x,y,z], relative to rider) and at ([x,y,z]).
 // Disc parts: powers ({ id: level }), run (any sim fields to set) and event (a
 //   type that fired `since` seconds ago, default 0.1).
-// On a bench: a module name (gadgets, loot, skins, parts, land, sky, track,
-//   parts), or a pair such as skins+parts,
-//   show (object type, or several joined by commas), skin, dist, yaw, pitch.
-// Any model file: bench "glb", glb (path under public), show (model names).
+// On a bench: bench is disc, props, or both as disc+props. props takes show
+//   (object types joined by commas). Also dist, yaw, pitch, gap and skin.
 import { build } from 'esbuild'
 import { chromium } from 'playwright'
 import { mkdir, stat } from 'node:fs/promises'
@@ -23,18 +21,11 @@ const shots = process.argv.slice(2).map((a) => JSON.parse(a))
 if (!shots.length) throw new Error('Pass at least one JSON shot.')
 // Name of the factory each bench module exports.
 const factories = {
-  gadgets: 'createGadgets',
-  loot: 'createLoot',
-  gate: 'createGate',
-  skins: 'createRider',
-  land: 'createLand',
-  sky: 'createSky',
-  track: 'createTrack',
-  parts: 'createParts',
+  disc: 'createRider',
+  props: 'createProps',
+  world: 'createWorld',
 }
-const modules = [
-  ...new Set(shots.flatMap((s) => (s.bench && s.bench !== 'glb' ? s.bench.split('+') : []))),
-]
+const modules = [...new Set(shots.flatMap((s) => (s.bench ? s.bench.split('+') : [])))]
 const inRun = shots.some((s) => !s.bench)
 const entry = [
   `import { look } from './tools/look-page.js'`,

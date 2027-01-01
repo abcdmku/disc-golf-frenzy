@@ -2,6 +2,7 @@ import { approachGate, enterGate, openGate, travelWarp } from './arcade-warp.js'
 import { populate } from './arcade-layout.js'
 import { discById } from './arcade-discs.js'
 import { POWERS } from './arcade-powers.js'
+import { SPAN, metresAt } from './arcade-journey.js'
 
 // All distances in metres, forward is positive Z. The renderer and wall clock
 // never enter the run, so a seed and input tape reproduce the same stunts.
@@ -11,8 +12,11 @@ const GROUND = 0.65
 const LANE = 13
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi))
 const square = (x) => x * x
-export const MAX_LEVEL = 10
-const level = (n) => clamp(Math.trunc(n || 0), 0, MAX_LEVEL)
+// Throw Power is the long climb. Every level crosses the lands a little
+// faster, and every fourth one also leaves your hand visibly harder.
+export const MAX_LEVELS = { launch: 40, bounce: 10, boost: 10, magnet: 10 }
+export const rateAt = (launch) => 1 + 0.11 * launch
+const level = (n, max) => clamp(Math.trunc(n || 0), 0, max)
 const dec = (n) => (n <= STEP + 1e-9 ? 0 : n - STEP)
 
 // Disc ratings are centred on 5. Each point of bounce is worth most of an
@@ -25,7 +29,7 @@ function launch({ levels, stats, flick }, angle, aim, power) {
   angle = clamp(angle, 8, 46)
   aim = clamp(aim, -16, 16)
   const speed =
-    (32.7 + levels.launch * 1.3 + (stats.speed - 5) * 1.1) *
+    (32.7 + levels.launch * 0.32 + (stats.speed - 5) * 1.1) *
     (0.65 + 0.35 * power) *
     (1 + 0.06 * clamp(flick, 0, 1))
   const flat = speed * Math.cos(angle * RAD)
@@ -46,22 +50,18 @@ export function createRun({
   seed = 1,
   levels = {},
   powers = {},
-  ride = 'stock',
-  disc = {},
+  ride = 'basic',
   angle = 21,
   aim = 0,
   power = 1,
   flick = 0,
-  cores = 0,
+  gems = 0,
   wormholes = 0,
 } = {}) {
-  levels = {
-    launch: level(levels.launch),
-    bounce: level(levels.bounce),
-    boost: level(levels.boost),
-    magnet: level(levels.magnet),
-  }
-  const { id, stats, reach = 0 } = discById(ride)
+  levels = Object.fromEntries(
+    Object.entries(MAX_LEVELS).map(([id, max]) => [id, level(levels[id], max)]),
+  )
+  const { id, stats } = discById(ride)
   powers = Object.fromEntries(
     POWERS.filter((p) => powers[p.id] > 0).map((p) => [
       p.id,
@@ -70,11 +70,8 @@ export function createRun({
   )
   const run = {
     seed: seed >>> 0,
-    // `disc` only carries the golf disc's artwork. `ride` decides how it flies.
-    disc,
     ride: id,
     stats,
-    reach,
     levels,
     powers,
     uses: {
@@ -86,20 +83,22 @@ export function createRun({
     useHeld: null,
     flick,
     ...launch({ levels, stats, flick }, angle, aim, power),
-    speedLimit: 60 + levels.launch * 1.6 + (stats.speed - 5),
+    rate: rateAt(levels.launch),
+    depth: 0,
+    warpDepth: 0,
+    speed: 0,
+    speedLimit: 60 + levels.launch * 0.4 + (stats.speed - 5),
     warp: null,
-    zoneOffset: 0,
     jumps: 0,
     slingshots: 0,
-    warpMeters: 0,
     distance: 0,
     peakSpeed: 0,
     warpSpeed: 0,
-    // Cores carried from the garage. Spent ones open wormhole gates.
-    cores,
+    // Gems carried from the garage. Spent ones open wormhole gates.
+    gems,
     wormholes,
-    coresFound: 0,
-    coresSpent: 0,
+    gemsFound: 0,
+    gemsSpent: 0,
     gate: null,
     nextGate: 0,
     tick: 0,
@@ -124,7 +123,6 @@ export function createRun({
     diveHeld: false,
     diveCooldown: 0,
     rocket: 0,
-    magnet: 0,
     boostSound: 0,
     objects: [],
     events: [],
@@ -175,19 +173,9 @@ function event(r, type, points = 0, object, extra) {
   })
 }
 
-// Hash each box independently, so choosing a different lane never advances
-// the layout generator or changes the contents of a future box.
-const loot = ['rocket', 'rocket', 'magnet', 'magnet', 'bomb', 'bomb', 'jackpot', 'core']
-function surprise(seed, id) {
-  let n = Math.imul(seed ^ id, 0x9e3779b1)
-  n = Math.imul(n ^ (n >>> 16), 0x85ebca6b)
-  return loot[((n ^ (n >>> 13)) >>> 0) % loot.length]
-}
-
 function gadget(r, o) {
-  const type = o.type === 'box' ? surprise(r.seed, o.id) : o.type
-  const points = o.type === 'box' ? 250 : 125
-  event(r, o.type, points, o, o.type === 'box' ? type : undefined)
+  const { type } = o
+  event(r, type, 125, o)
   const pop = (up, forward) => {
     r.hot = false
     r.diving = false
@@ -202,32 +190,19 @@ function gadget(r, o) {
     case 'trampoline':
       pop(21 + 0.225 * rebound(r), 6)
       break
-    case 'balloon':
-      pop(14, 4)
-      r.fuel = Math.min(100, r.fuel + 14)
-      break
     case 'rocket':
       r.rocket = 1.1
       r.fuel = Math.min(100, r.fuel + 8)
       pop(6, 7)
       break
-    case 'magnet':
-      r.magnet = 5 + r.levels.magnet * 0.15
-      break
-    case 'jackpot':
-      r.coins += 12
-      r.fuel = 100
-      break
-    case 'core':
-      r.cores++
-      r.coresFound++
+    case 'gem':
+      r.gems++
+      r.gemsFound++
       r.fuel = Math.min(100, r.fuel + 20)
       break
   }
 }
 
-// Every sixth hoop in an unbroken chain is worth a Warp Core.
-export const CORE_CHAIN = 6
 function thread(r, o) {
   r.hoops++
   r.combo++
@@ -242,11 +217,6 @@ function thread(r, o) {
     r.vy = 9
   }
   event(r, 'hoop', 200 + 100 * Math.min(9, r.combo - 1), o)
-  if (r.combo % CORE_CHAIN === 0) {
-    r.cores++
-    r.coresFound++
-    event(r, 'core', 0, undefined, 'chain')
-  }
 }
 
 // Test hoops at their plane rather than against a sphere. For a fork, both
@@ -288,9 +258,9 @@ function contacts(r, x, y, z) {
     // Swept contact keeps tiny pickups hittable through a high-speed warp.
     const t = clamp(((o.x - x) * dx + (o.y - y) * dy + (o.z - z) * dz) / (len || 1), 0, 1)
     const coin = o.type === 'coin'
-    const loose = coin || o.type === 'core'
+    const loose = coin || o.type === 'gem'
     const pull = r.levels.magnet * (coin ? 0.325 : loose ? 0.2 : 0) + (r.powers.wingmen ?? 0) * 0.45
-    const reach = 0.8 + pull + (loose ? r.reach + (r.magnet ? 6 : 0) : 0)
+    const reach = 0.8 + pull
     if (
       square(x + t * dx - o.x) + square(y + t * dy - o.y) + square(z + t * dz - o.z) >
       square(o.r + reach)
@@ -342,8 +312,8 @@ function controls(r, steer, boost, dive) {
 function guide(r, steer) {
   // The magnet nudges the line toward nearby openings. Steering and dives
   // take priority; the player can always break free to pick a different lane.
-  if (r.grounded || r.diving || Math.abs(steer) > 0.12 || (!r.magnet && !r.levels.magnet)) return
-  const strength = 0.04 * r.levels.magnet + (r.magnet ? 0.65 : 0)
+  if (r.grounded || r.diving || Math.abs(steer) > 0.12 || !r.levels.magnet) return
+  const strength = 0.04 * r.levels.magnet
   let nearest,
     weight = Infinity
   for (const o of r.objects) {
@@ -415,18 +385,26 @@ function surface(r) {
   }
 }
 
+// Move to a new depth and read the speed off the distance covered.
+export function travelTo(r, depth) {
+  const distance = metresAt(depth)
+  r.speed = Math.max(0, (distance - r.distance) / STEP)
+  r.peakSpeed = Math.max(r.peakSpeed, r.speed)
+  r.depth = depth
+  r.distance = distance
+}
+
 export function stepRun(r, { steer = 0, boost = false, dive = false, use = null } = {}) {
   if (r.done) return r
   const { x, y, z } = r
   r.time = ++r.tick * STEP
   if (r.warp) {
-    travelWarp(r, STEP, boost)
+    travelTo(r, travelWarp(r, STEP, boost))
     return r
   }
   r.diveCooldown = dec(r.diveCooldown)
   r.boostSound = dec(r.boostSound)
   r.rocket = dec(r.rocket)
-  r.magnet = dec(r.magnet)
   r.comboTime = dec(r.comboTime)
   if (!r.comboTime) r.combo = 0
   steer = clamp(steer, -1, 1)
@@ -457,7 +435,7 @@ export function stepRun(r, { steer = 0, boost = false, dive = false, use = null 
     // Increasing resistance naturally closes long runs. Upgraded launch
     // pressure carries farther into the headwind. At the end, a trickle
     // of forward glide lets even a spent rider descend into a final skip.
-    const headwind = Math.max(0, r.z - 80) / (140 + 9.5 * r.levels.launch)
+    const headwind = Math.max(0, r.z - 80) / (140 + 2.4 * r.levels.launch)
     const drag = 0.026 * r.vz + 0.0011 * square(r.vz) + headwind
     r.vz -= STEP * drag * clamp((r.vz - 5) / 8, 0, 1)
   }
@@ -474,8 +452,7 @@ export function stepRun(r, { steer = 0, boost = false, dive = false, use = null 
   r.vz = Math.min(r.speedLimit, r.vz)
   r.vy = Math.min(24, r.vy)
   if (r.y <= GROUND) surface(r)
-  r.distance = r.z + r.warpMeters
-  r.peakSpeed = Math.max(r.peakSpeed, r.vz)
+  travelTo(r, (r.z * r.rate) / SPAN + r.warpDepth)
   if (r.gate && r.z >= r.gate.z) event(r, 'warp', 500 * r.powers.warp, undefined, enterGate(r))
   r.peak = Math.max(r.peak, r.y)
   r.score = Math.floor(r.z) + r.bonus

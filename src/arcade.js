@@ -1,24 +1,25 @@
-import { stats } from './discs.js'
 import { setScene, updateAudio } from './audio.js'
-import { icon, art } from './graphics.js'
+import { icon } from './graphics.js'
 import { createRun, stepRun, STEP } from './arcade-physics.js'
-import { jumpMeters, boostWindow, gateCost, gateReady, untilSupernova } from './arcade-warp.js'
+import { boostWindow, gateCost, gateReady, untilSupernova } from './arcade-warp.js'
 import {
   MAX_SLOTS,
   UPGRADES,
   arcade,
   awardRun,
   loadout,
+  outfit,
   powerCost,
   slotCost,
   upgradeCost,
 } from './arcade-save.js'
 import { DISCS } from './arcade-discs.js'
 import { POWERS, powerById } from './arcade-powers.js'
-import { showGarage, garageCoin as coin, garageCore as core, short } from './arcade-garage.js'
+import { showGarage, garageCoin as coin, garageGem as gem, short } from './arcade-garage.js'
 import { backswing, release, sample, trace } from './throw.js'
 import { createArcadeSound } from './arcade-sound.js'
 import { createArcadeRenderer } from './arcade-renderer.js'
+import { END, LANDS, depthOf, landAt } from './arcade-journey.js'
 import './arcade.css'
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
@@ -30,17 +31,12 @@ const button = (id, html, cls = '', attrs = '') =>
   `<button type="button" data-fr="${id}" class="fr-btn ${cls}" ${attrs}>${html}</button>`
 const action = (id, symbol, text) =>
   button(id, icon(symbol, 22), 'fr-round', `aria-label="${text}" title="${text}"`)
-const zones = ['Splash Coast', 'Sugar Rush', 'Neon Orbit']
 const captions = {
-  bomb: 'KABOOM!',
+  bomb: 'POP!',
   trampoline: 'BOING!',
-  rocket: 'BLAST OFF!',
-  balloon: 'POP!',
-  magnet: 'MAGNET!',
-  jackpot: 'JACKPOT!',
-  core: 'WARP CORE!',
-  rockets: 'FULL BURN!',
-  charge: 'KABOOM!',
+  rocket: 'SLIPSTREAM!',
+  rockets: 'AFTERBURN!',
+  charge: 'SHOCKWAVE!',
   spring: 'SECOND WIND!',
   save: 'CHAIN SAVED!',
   dive: 'SLAM!',
@@ -49,26 +45,19 @@ const uiKey = (key) => `<kbd>${key}</kbd>`
 const stat = (label, text, key) =>
   `<div class="fr-stat"><small>${label}</small><strong data-stat="${key}">${text}</strong></div>`
 
-export function playArcade(ctx, { back = 'hub' } = {}) {
-  const { root, save, commit, go } = ctx
+export function playArcade(ctx) {
+  const { root, save, commit } = ctx
   const settings = save.settings
   const metric = settings.units === 'm'
-  const distance = (m) => (metric ? number(m) + ' m' : number(m / 0.3048) + ' ft')
-  const speed = (v) => (metric ? number(v * 3.6) + ' km/h' : number(v / 0.44704) + ' mph')
-  const milestone = (m) => {
-    const n = metric ? m : m / 0.3048
-    const threshold = [1e9, 1e8, 1e7, 1e6, 1e5, 1e4, 1e3].find((t) => n >= t)
-    if (!threshold) return ''
-    const group =
-      threshold >= 1e9 ? '1B' : threshold >= 1e6 ? threshold / 1e6 + 'M' : threshold / 1e3 + 'K'
-    return group + (metric ? ' M' : ' FT') + ' CLUB!'
-  }
+  // Full digits up to ten million, then 12.4M, 3.1B, 1.2T.
+  const big = (n) => (n < 1e7 ? number(n) : short(n))
+  const distance = (m) => (metric ? big(m) + ' m' : big(m / 0.3048) + ' ft')
+  const speed = (v) => (metric ? big(v * 3.6) + ' km/h' : big(v / 0.44704) + ' mph')
   const profile = arcade(save)
-  const disc = stats(save)
   const modal = document.querySelector('#dialog')
   const controller = new AbortController()
   const listen = (el, type, fn) => el.addEventListener(type, fn, { signal: controller.signal })
-  root.innerHTML = `<section class="fr" aria-label="Frenzy Arcade">
+  root.innerHTML = `<section class="fr" aria-label="Disc Golf Frenzy">
  <canvas class="fr-field" aria-label="Pull the disc back, then flick forward to throw. Or hold Throw and release."></canvas>
  <canvas class="fr-trace" aria-hidden="true"></canvas>
  <div class="fr-interface"></div><div class="fr-shouts" aria-live="polite"></div></section>`
@@ -109,10 +98,10 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
     lastPad = 0,
     activePad = -1,
     best,
-    lastZone
+    lastLand,
+    look
   let boostUntil = 0,
-    lastClub = ''
-  let pulseTime = 0,
+    pulseTime = 0,
     announcement = 0,
     recordPassed = false
   let last = performance.now(),
@@ -126,16 +115,16 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
     }
   }
   function controls() {
-    return `<div class="fr-tools">${action('audio', settings.muted ? 'VolumeX' : 'Volume2', settings.muted ? 'Unmute' : 'Mute')}${phase === 'flight' ? action('pause', 'Pause', 'Pause') : action('help', 'CircleHelp', 'How to play')}${phase === 'flight' ? '' : action('leave', back === 'home' ? 'House' : 'ArrowLeft', back === 'home' ? 'Home' : 'Clubhouse')}</div>`
+    return `<div class="fr-tools">${action('audio', settings.muted ? 'VolumeX' : 'Volume2', settings.muted ? 'Unmute' : 'Mute')}${phase === 'flight' ? action('pause', 'Pause', 'Pause') : action('help', 'CircleHelp', 'How to play')}${phase === 'flight' ? '' : action('settings', 'Settings', 'Settings')}</div>`
   }
-  // One way into the shop, flagged when something in it is affordable.
+  // One way into the shop, flagged when something that helps is affordable.
   function garageButton() {
     const affordable = (price, balance) => price !== null && balance >= price
     const ready =
       UPGRADES.some(({ id }) => affordable(upgradeCost(id, profile.levels[id]), profile.bank)) ||
       DISCS.some(({ id, price }) => !profile.owned.includes(id) && affordable(price, profile.bank)) ||
-      POWERS.some(({ id }) => affordable(powerCost(id, profile.powers[id]), profile.cores)) ||
-      (profile.slots < MAX_SLOTS && affordable(slotCost(profile.slots), profile.cores))
+      POWERS.some(({ id }) => affordable(powerCost(id, profile.powers[id]), profile.gems)) ||
+      (profile.slots < MAX_SLOTS && affordable(slotCost(profile.slots), profile.gems))
     return button(
       'garage',
       icon('Wrench', 22) + ' Garage' + (ready ? '<i>!</i>' : ''),
@@ -144,7 +133,7 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
   }
   const purse = () =>
     `<div class="fr-bank" title="Coins">${coin}<strong>${short(profile.bank)}</strong></div>
-     <div class="fr-bank" title="Warp Cores">${core}<strong>${short(profile.cores)}</strong></div>`
+     <div class="fr-bank" title="Gems">${gem}<strong>${short(profile.gems)}</strong></div>`
   // With slower progress, always show how close the next purchase is.
   function nextGoal() {
     const [goal] = [
@@ -161,7 +150,7 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
     return `<div class="fr-goal"><span>${part < 1 ? `${short(goal.cost - profile.bank)} coins to ${goal.name}` : `You can afford ${goal.name}!`}</span><div><i style="width:${part * 100}%"></i></div></div>`
   }
   function banner() {
-    return `<div class="fr-title" aria-label="Frenzy Arcade"><strong>FRENZY<span>!</span></strong><b>ARCADE</b></div>`
+    return `<h1 class="fr-title"><img src="./logo.webp" alt="Disc Golf Frenzy" draggable="false"></h1>`
   }
   function readyHud() {
     return `<div class="fr-top">
@@ -190,7 +179,7 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
     return `<div class="fr-top fr-air">
      <div class="fr-count">${ring}<strong data-stat="rings">0</strong><div class="fr-chain" hidden><b data-stat="combo"></b><i></i></div></div>
      <div class="fr-run-range"><strong data-stat="distance"></strong><small data-stat="speed"></small></div>
-     <div class="fr-side"><div class="fr-bank">${coin}<strong data-stat="coins"></strong></div>${run.powers.warp ? `<div class="fr-bank" title="Warp Cores">${core}<strong data-stat="cores"></strong></div>` : ''}${controls()}</div>
+     <div class="fr-side"><div class="fr-bank">${coin}<strong data-stat="coins"></strong></div>${run.powers.warp ? `<div class="fr-bank" title="Gems">${gem}<strong data-stat="gems"></strong></div>` : ''}${controls()}</div>
    </div>
    <div class="fr-warp" hidden><strong data-stat="jump"></strong><b data-stat="range"></b><span data-stat="trick"></span></div>
    <div class="fr-drive">
@@ -203,7 +192,7 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
          .map(({ id, name }, i) =>
            button(
              'use-' + id,
-             `<img src="./arcade/powers/${id}.webp" alt="" draggable="false"><span data-stat="use-${id}"></span>${uiKey(useKeys[i].slice(3))}`,
+             `${icon(powerById(id).icon, 24)}<span data-stat="use-${id}"></span>${uiKey(useKeys[i].slice(3))}`,
              'fr-purple fr-use',
              `aria-label="Use ${name}"`,
            ),
@@ -214,20 +203,29 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
      </div>
    </div>`
   }
+  // The road so far: lands already found, this throw, and what comes next.
+  function journey(depth) {
+    const far = Math.max(landAt(depth), landAt(depthOf(profile.best.distance)))
+    const next = LANDS[landAt(depth) + 1]
+    return `<div class="fr-journey"><p>You reached <b>${LANDS[landAt(depth)].name}</b>${next ? ` · Next: <b>${far > landAt(depth) ? next.name : '???'}</b> at ${distance(next.feet * 0.3048)}` : ''}</p>
+      <div style="--at:${Math.min(1, depth / END)}">${LANDS.map((_, i) => `<i class="${i <= depth ? 'on' : i <= far ? 'seen' : ''}"></i>`).join('')}</div></div>`
+  }
   function endHud() {
-    const club = milestone(run.distance)
+    const reached = landAt(run.depth)
+    const discovered = reached > landAt(depthOf(best))
     const record = (key) => (prize.records.includes(key) ? '<i>NEW BEST</i>' : '')
     return `<div class="fr-top">${banner()}<div class="fr-side">${purse()}${controls()}</div></div>
      <div class="fr-results"><section class="fr-bill">
-       <div class="fr-finish">${club && club !== milestone(best) ? club : prize.records.length ? 'NEW RECORD!' : 'RUN COMPLETE!'}</div>
+       <div class="fr-finish">${discovered ? 'NEW LAND!' : prize.records.length ? 'NEW RECORD!' : 'NICE THROW!'}</div>
        <h2 data-stat="reach">${distance(run.distance)} ${record('distance')}</h2>
+       ${journey(run.depth)}
        <div class="fr-totals">
           <div>${icon('Trophy', 23)}${stat('Score', number(run.score), 'score')}${record('score')}</div>
           <div>${ring}${stat('Hoops', number(run.hoops), 'hoops')}${record('hoops')}</div>
           <div>${icon('Zap', 25)}${stat('Best chain', '×' + run.maxCombo, 'chain')}${record('combo')}</div>
        </div>
        <div class="fr-details">${run.time.toFixed(1)} s · ${run.jumps ? count(run.jumps, 'wormhole') + ' · ' + speed(run.peakSpeed) + ' top speed' : count(run.bounces, 'bounce') + ' · ' + distance(run.peak) + ' peak'}</div>
-       <div class="fr-earned"><span>${coin} +${short(prize.earned)}</span>${prize.cores ? `<span class="core">${core} +${number(prize.cores)}</span>` : ''}</div>
+       <div class="fr-earned"><span>${coin} +${short(prize.earned)}</span>${prize.gems ? `<span class="gem">${gem} +${number(prize.gems)}</span>` : ''}</div>
        ${nextGoal()}
        <div class="fr-again">${button('again', icon('RotateCcw') + ' Same track', 'fr-light', 'title="Same track"')}${button('new', icon('Disc3', 24) + ' Throw again', 'fr-gold')}</div>
        ${garageButton()}
@@ -235,6 +233,7 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
   }
   function render() {
     game.dataset.phase = phase
+    look = outfit(save)
     hud.innerHTML = phase === 'over' ? endHud() : phase === 'flight' ? flightHud() : readyHud()
     cards = Object.fromEntries([...hud.querySelectorAll('[data-stat]')].map((e) => [e.dataset.stat, e]))
     for (const k of Object.keys(texts)) delete texts[k]
@@ -269,12 +268,12 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
     text('coins', number(run.coins))
     text('distance', distance(run.distance))
     const w = run.warp
-    cards.distance.classList.toggle('long', run.distance > (metric ? 99999 : 30479.9))
-    text('speed', speed(w ? run.warpSpeed : run.vz))
+    cards.distance.classList.toggle('long', run.distance > 30479.9)
+    text('speed', speed(run.speed))
     cards.warp.hidden = !w
     if (w) {
-      text('jump', w.type === 'supernova' ? 'Supernova! ×2' : 'Wormhole!')
-      text('range', '+' + distance(w.meters + w.extra))
+      text('jump', w.type === 'supernova' ? 'Supernova! ×1.5' : 'Wormhole!')
+      text('range', LANDS[landAt(run.depth)].name)
       text(
         'trick',
         w.extra
@@ -290,20 +289,20 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
     cards.chain.hidden = run.combo < 2
     text('combo', '×' + run.combo)
     cards.chainTime.style.transform = 'scaleX(' + clamp(run.comboTime / 4, 0, 1) + ')'
-    text('cores', number(run.cores))
+    text('gems', number(run.gems))
     for (const { id } of moves()) {
       const el = cards['btn-' + id]
       const warping = id === 'warp' && (run.gate || w)
       const toll = gateCost(run.jumps)
       const ready =
-        id === 'warp' ? gateReady(run) && run.cores >= toll : run.uses[id] > 0 && !run.gate && !w
+        id === 'warp' ? gateReady(run) && run.gems >= toll : run.uses[id] > 0 && !run.gate && !w
       text(
         'use-' + id,
         id !== 'warp'
           ? '×' + run.uses[id]
           : warping
             ? '···'
-            : toll + (untilSupernova(run.wormholes + run.jumps) === 1 ? ' ×2' : ''),
+            : toll + (untilSupernova(run.wormholes + run.jumps) === 1 ? ' ×1.5' : ''),
       )
       el.classList.toggle('empty', !ready)
       el.classList.toggle('on', !!warping || (id === 'rockets' && run.rocket > 0))
@@ -346,8 +345,7 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
       // The counter shows single hoops. Shout only when a chain is building.
       if (type === 'hoop') {
         if (event.combo >= 3 && event.combo % 3 === 0) announce(event.combo + ' IN A ROW!', points, type)
-      } else if (type === 'core')
-        announce('WARP CORE!', event.extra === 'chain' ? 'CHAIN BONUS' : '+1', type)
+      } else if (type === 'gem') announce('GEM!', '+1', type)
       else if (type === 'bounce' && event.extra)
         announce(event.extra === 'skip' ? 'SKIP SHOT!' : 'REBOUND!', points, 'slam')
       else if (captions[type] && type !== 'dive') announce(captions[type], points, type)
@@ -357,7 +355,7 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
           'bomb',
           'rocket',
           'gate',
-          'core',
+          'gem',
           'box',
           'trampoline',
           'rockets',
@@ -367,21 +365,15 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
       )
         pulseTime = clock + 0.17
     }
-    const zone = Math.floor((run.z + run.zoneOffset) / 300)
-    if (!run.warp && zone !== lastZone) {
-      lastZone = zone
-      announce(zones[zone % 3], distance(run.distance), 'zone')
-    }
-    if (!run.warp && run.distance > best) {
-      const club = milestone(run.distance)
-      if (club && club !== lastClub) {
-        lastClub = club
-        recordPassed = true
-        announce(club, 'NEW MILESTONE', 'zone')
-      } else if (!recordPassed && best > 0) {
-        recordPassed = true
-        announce('NEW BEST!', distance(run.distance), 'zone')
-      }
+    const land = landAt(run.depth)
+    if (land !== lastLand) {
+      lastLand = land
+      const found = land > landAt(depthOf(best))
+      if (!run.warp) announce(LANDS[land].name, found ? 'NEW LAND DISCOVERED!' : '', 'zone')
+      if (found) pulseTime = clock + 0.5
+    } else if (!run.warp && !recordPassed && best > 0 && run.distance > best) {
+      recordPassed = true
+      announce('NEW BEST!', distance(run.distance), 'zone')
     }
     game.classList.toggle('fr-warping', !!run.warp)
     game.classList.toggle('fr-hot', clock < pulseTime || run.boosting || !!run.gate)
@@ -390,9 +382,9 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
     if (!run.powers[id] || run.gate || run.warp) return
     if (id === 'warp') {
       const toll = gateCost(run.jumps)
-      if (run.cores < toll) return announce('NOT ENOUGH CORES', `${run.cores} of ${toll}`, 'core')
-      if (!gateReady(run)) return announce('NOT YET', 'Fly a little farther', 'core')
-    } else if (!run.uses[id]) return announce('ALL USED UP', '', 'core')
+      if (run.gems < toll) return announce('NOT ENOUGH GEMS', `${run.gems} of ${toll}`, 'gem')
+      if (!gateReady(run)) return announce('NOT YET', 'Fly a little farther', 'gem')
+    } else if (!run.uses[id]) return announce('ALL USED UP', '', 'gem')
     use = id
   }
   function clearControls() {
@@ -416,10 +408,9 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
     }
     power = 0.8
     best = profile.best.distance
-    lastClub = milestone(best)
-    run = createRun({ seed: course, disc, ...loadout(save), angle, aim, power, flick })
+    run = createRun({ seed: course, ...loadout(save), angle, aim, power, flick })
     prize = null
-    lastZone = lastRead = acc = announcement = pulseTime = 0
+    lastLand = lastRead = acc = announcement = pulseTime = 0
     recordPassed = false
     game.classList.remove('fr-hot', 'fr-warping')
     shouts.replaceChildren()
@@ -462,7 +453,7 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
       flick = shot.releaseKind === 'Flick' ? clamp((shot.spinFactor - 0.8) / 0.4, 0, 1) : 0
       aim = clamp(aim + shot.timing * 9, -16, 16)
     }
-    run = createRun({ seed: course, disc, ...loadout(save), angle, aim, power, flick })
+    run = createRun({ seed: course, ...loadout(save), angle, aim, power, flick })
     clearControls()
     phase = 'flight'
     if (flick > 0.85) announce('CLEAN FLICK!', '', 'zone')
@@ -481,28 +472,69 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
   }
   function refresh() {
     commit()
-    if (phase === 'ready')
-      run = createRun({ seed: course, disc, ...loadout(save), angle, aim, power, flick })
+    if (phase === 'ready') run = createRun({ seed: course, ...loadout(save), angle, aim, power, flick })
     render()
   }
   function info() {
     const flying = phase === 'flight'
     const dialog = ctx.modal(
-      flying ? 'Run paused' : 'How to play Frenzy',
+      flying ? 'Run paused' : 'How to play',
       `
      <div class="fr-info">
-       <p><b>One throw. Go as far as you can.</b> Grab the disc, pull back for power and flick forward. A straight, fast flick adds speed. You can also hold Throw or Space and release at full charge. Arrow keys set loft and aim.</p>
-       <p>${ring}<span><b>Chain the hoops.</b> Steer with the arrows, A/D or a drag. Hoops add points and refill fuel. Miss one and the chain resets.</span></p>
-       <p>${art('rocket')}<span><b>Hold Boost</b> or Space to climb. Press <b>Slam</b> or S to dive for a rebound. Aim for bombs, trampolines and mystery boxes.</span></p>
-       <p>${core}<span><b>Collect Warp Cores.</b> They float off the main line, and every sixth hoop in a chain earns one. Spend them in the garage on power-ups you clip onto your disc. Some get a button in flight (E, Q or R). Warp Drive spends cores to open a wormhole, and each one in the same run costs double. Every eighth wormhole is a supernova with double the range.</span></p>
-       <p>${coin}<span>Spend coins in the garage on discs and upgrades. Rarer discs multiply every coin you earn. Your golf wallet and round are separate.</span></p>
-       <small>Gamepad · Left stick aims and steers. A throws and boosts. B slams. Y, X and RB use power-ups. Start pauses.</small>
+       <p><b>One throw. Go as far as you can.</b> Grab the disc, pull back for power and flick forward. A straight, fast flick adds speed. You can also hold Throw or Space and let go at full charge. Arrow keys set loft and aim.</p>
+       <p>${ring}<span><b>Chain the hoops.</b> Steer with the arrows, A/D or a drag. Each hoop refills fuel. Miss one and the chain resets.</span></p>
+       <p>${icon('Zap', 36)}<span><b>Hold Boost</b> or Space to climb. Press <b>Slam</b> or S to dive for a rebound. Land on bounce stacks and poppers, and fly through slipstreams.</span></p>
+       <p>${coin}<span><b>Coins</b> buy discs and upgrades. Rarer discs multiply every coin you earn.</span></p>
+       <p>${gem}<span><b>Gems</b> are very rare. They unlock styles and powers like wormholes. Some powers get a button in flight (E, Q or R).</span></p>
+       <small>Gamepad · Left stick aims and steers. A throws and boosts. B slams. Y, X and RB use powers. Start pauses.</small>
      </div>
-     <div class="dialog-footer">${flying ? button('exit', 'Leave run', 'fr-light') : ''}${button('resume', flying ? 'Resume' : 'Got it', 'fr-gold')}</div>`,
+     <div class="dialog-footer">${flying ? button('exit', 'Give up', 'fr-light') : ''}${button('resume', flying ? 'Resume' : 'Got it', 'fr-gold')}</div>`,
     )
     dialog.querySelector('[data-fr=resume]').onclick = ctx.close
     const exit = dialog.querySelector('[data-fr=exit]')
-    if (exit) exit.onclick = () => go(back)
+    if (exit)
+      exit.onclick = () => {
+        ctx.close()
+        reset(false)
+      }
+  }
+  function showSettings() {
+    const slider = (key, label) =>
+      `<label>${label}<input type="range" min="0" max="100" step="5" data-set="${key}" value="${settings[key] * 100}"></label>`
+    const choice = (key, label, options) =>
+      `<label>${label}<select data-set="${key}">${options.map(([v, text]) => `<option value="${v}" ${settings[key] === v ? 'selected' : ''}>${text}</option>`).join('')}</select></label>`
+    const toggle = (key, label) =>
+      `<label>${label}<input type="checkbox" data-set="${key}" ${settings[key] ? 'checked' : ''}></label>`
+    const dialog = ctx.modal(
+      'Settings',
+      `<div class="fr-settings">
+        ${slider('music', 'Music')}${slider('sfx', 'Sound effects')}
+        ${choice('units', 'Distance', [
+          ['ft', 'Feet'],
+          ['m', 'Meters'],
+        ])}
+        ${choice('quality', 'Graphics', [
+          ['high', 'High'],
+          ['low', 'Low'],
+        ])}
+        ${toggle('reduced', 'Reduce motion')}
+        <small>Distance and graphics change the next time you open the game.</small>
+      </div>
+      <div class="dialog-footer">${button('resume', 'Done', 'fr-gold')}</div>`,
+    )
+    dialog.querySelector('[data-fr=resume]').onclick = ctx.close
+    for (const input of dialog.querySelectorAll('[data-set]'))
+      input.onchange = () => {
+        const { set } = input.dataset
+        settings[set] =
+          input.type === 'checkbox'
+            ? input.checked
+            : input.type === 'range'
+              ? input.value / 100
+              : input.value
+        ctx.applySettings()
+        commit()
+      }
   }
   function pause(kind = 'help') {
     if (paused || modal.open) return
@@ -512,6 +544,7 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
     audio.pause()
     setScene('pause')
     if (kind === 'garage') showGarage(ctx, refresh)
+    else if (kind === 'settings') showSettings()
     else info()
   }
   listen(modal, 'close', () => {
@@ -532,12 +565,10 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
   }
   function handle(action) {
     switch (action) {
-      case 'leave':
-        go(back)
-        break
       case 'help':
       case 'pause':
       case 'garage':
+      case 'settings':
         pause(action)
         break
       case 'audio':
@@ -646,7 +677,6 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
     if (code === 'Escape') {
       if (phase === 'charging') cancel()
       else if (phase === 'flight') pause()
-      else go(back)
     } else if (phase === 'over' && ['Space', 'Enter', 'KeyR'].includes(code)) reset(code !== 'KeyR')
     else if (phase !== 'flight' && code === 'KeyG') pause('garage')
     else if (code === 'Enter' || code === 'Space') charge(code)
@@ -756,7 +786,7 @@ export function playArcade(ctx, { back = 'hub' } = {}) {
         angle,
         aim,
         power,
-        skin: run.ride,
+        ...look,
         draw: swing ? swing.draw : phase === 'charging' ? clamp((power - 0.35) / 0.65, 0, 1) : 0,
         snap: swing?.snap ?? 0,
         objects: run.objects,

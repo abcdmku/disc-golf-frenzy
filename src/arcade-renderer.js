@@ -1,17 +1,12 @@
 import * as T from 'three'
 import { createStage } from './arcade-look.js'
-import { createSky } from './arcade-sky.js'
-import { createTrack } from './arcade-track.js'
-import { createLand } from './arcade-land.js'
+import { createWorld } from './arcade-world.js'
 import { createThrow } from './arcade-throw.js'
-import { createParts } from './arcade-parts.js'
-import { createLoot } from './arcade-loot.js'
-import { createGate } from './arcade-gate.js'
-import { createGadgets } from './arcade-gadgets.js'
-import { createRider } from './arcade-skins.js'
+import { createProps } from './arcade-props.js'
+import { createRider } from './arcade-disc.js'
 import { createEffects } from './arcade-effects.js'
 import { createWarpFX } from './arcade-warp-fx.js'
-import { createFlat } from './arcade-flat.js'
+import { landAt } from './arcade-journey.js'
 import { trajectory } from './arcade-physics.js'
 
 const { clamp, lerp, smoothstep, degToRad, damp } = T.MathUtils
@@ -28,14 +23,14 @@ const impulse = {
   charge: 1,
   spring: 0.6,
   gate: 0.5,
-  core: 0.4,
+  gem: 0.4,
   dive: 0.22,
 }
 
 // The chase rig looks over the disc. Decouple vertical travel from pitch
 // so a sudden rebound never aims the camera straight up into empty sky.
 function createLens(settings) {
-  const camera = new T.PerspectiveCamera(60, 1, 0.1, 800)
+  const camera = new T.PerspectiveCamera(60, 1, 0.1, 6000)
   const launch = new V(),
     look = new V(),
     start = new T.Quaternion(),
@@ -192,27 +187,20 @@ export function createArcadeRenderer(canvas, settings) {
     alpha: false,
     powerPreference: 'high-performance',
   })
-  if (!context) return createFlat(canvas, settings)
+  if (!context) throw new Error('WebGL 2 is unavailable')
   const stage = createStage(canvas, context, settings)
   const { scene } = stage
   const lens = createLens(settings),
     camera = lens.camera
-  const sky = createSky(scene, settings),
-    track = createTrack(scene, settings),
-    land = createLand(scene, settings)
+  const world = createWorld(stage, settings)
   const tee = createThrow(scene, settings),
     rider = createRider(scene, settings)
   const layers = [
-    sky,
-    track,
-    land,
+    world,
     tee,
     rider,
-    createParts(scene, settings),
     marker(scene),
-    createGadgets(scene, settings),
-    createLoot(scene, settings),
-    createGate(scene, settings),
+    createProps(scene, settings, stage),
     createEffects(scene, settings),
     createWarpFX(scene, settings),
   ]
@@ -235,6 +223,8 @@ export function createArcadeRenderer(canvas, settings) {
     stage.warm(camera)
   }
   const native = Math.min(window.devicePixelRatio || 1, low ? 1 : 1.65)
+  const born = performance.now()
+  let shown = false
   let ratio = 0,
     moving = native,
     slow = 0,
@@ -284,16 +274,21 @@ export function createArcadeRenderer(canvas, settings) {
       pitch = damp(pitch, clamp(atan2(r.vy, Math.max(7, r.vz)) * 0.56, -0.76, 0.63), 12, dt)
       model.rotation.set(pitch, -atan2(r.vx, Math.max(14, r.vz)) * 0.42, bank, 'YXZ')
     }
-    stage.light(r.z)
     for (const layer of layers) layer.update(frame)
+    rider.follow(frame)
     if (ready) prepare()
     stage.render(camera)
+    // Show the world once it's dressed, or after a few seconds regardless.
+    if (!shown && (world.settled(landAt(r.depth)) || performance.now() - born > 6000)) {
+      shown = true
+      canvas.dataset.shown = ''
+    }
   }
   return {
     draw,
     info() {
       const { calls, triangles } = stage.gpu.info.render
-      return { calls, triangles }
+      return { calls, triangles, settled: (land) => world.settled(land) }
     },
     dispose() {
       for (const layer of layers.reverse()) layer.dispose()

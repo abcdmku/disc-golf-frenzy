@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { DISCS } from './arcade-discs.js'
+import { STYLES } from './arcade-style.js'
 
 const { sin, cos, PI, exp } = Math
 const { clamp, smoothstep } = T.MathUtils
@@ -28,7 +29,7 @@ const LIGHT = 0,
 const confetti = [gold, coral, mint, blue, white, purple]
 // Trails run from white into the disc's own colour and a darker edge.
 const skins = Object.fromEntries(
-  DISCS.map(({ id, color }) => {
+  [...DISCS, ...STYLES.disc].map(({ id, color }) => {
     const main = new T.Color(color)
     return [id, [main.getHex(), 0xfffbe8, main.clone().offsetHSL(0.06, 0, -0.14).getHex()]]
   }),
@@ -45,16 +46,12 @@ const colors = {
   bomb: [0xff4513, 0xff9a0b, gold],
   trampoline: [mint, blue, white],
   rocket: [0xff572a, gold, white],
-  balloon: confetti,
-  box: confetti,
-  jackpot: [gold, white, 0xff9717],
   gate: [purple, coral, blue],
-  core: [purple, white, coral],
+  gem: [purple, white, coral],
   rockets: [0xff572a, gold, white],
   charge: [0xff4513, 0xff9a0b, gold],
   spring: [mint, white, gold],
   save: [blue, white],
-  magnet: [blue, white, mint],
 }
 
 function layer(name, geometry, config, order) {
@@ -326,7 +323,7 @@ export function createEffects(scene, settings) {
   // Pickups in the magnet's extended reach arc into the rider. Follow their
   // path to the current disc position so steering cannot break the beam.
   function attract(run, e, t) {
-    if (t >= 0.22 || (!run.magnet && !run.levels?.magnet)) return
+    if (t >= 0.22 || !run.levels?.magnet) return
     for (const o of run.objects) {
       if (o.id !== e.objectId) continue
       const u = unit(t / 0.22)
@@ -354,8 +351,7 @@ export function createEffects(scene, settings) {
   function burst(run, e, id) {
     const t = now - e.time
     if (t < 0 || t > 0.92) return
-    const type =
-      e.type === 'box' ? e.extra || 'box' : e.extra === 'slam' || e.extra === 'skip' ? 'slam' : e.type
+    const type = e.extra === 'slam' || e.extra === 'skip' ? 'slam' : e.type
     const palette = colors[type]
     if (!palette) return
     const x = e.x,
@@ -472,7 +468,7 @@ export function createEffects(scene, settings) {
 
   function wake(frame) {
     const { run: r, skin } = frame
-    const color = skins[skin] ?? skins.stock
+    const color = skins[skin] ?? skins.basic
     const fever = r.combo >= 3
     const warp = !!r.gate
     const burn = r.rocket > 0 || r.boosting
@@ -488,16 +484,18 @@ export function createEffects(scene, settings) {
       }
     }
     if (length < 2 || !flying) return
+    // A bought trail replaces the ribbons.
+    const plain = settings.reduced || (frame.flair?.trail ?? 'ribbon') === 'ribbon'
     const max = settings.reduced ? 2.7 : 4.65 + 1.65 * heat + 0.9 * Number(fever)
-    for (let strand = -1; strand <= 1; strand++) {
+    for (let strand = -1; plain && strand <= 1; strand++) {
       if (settings.reduced && strand) continue
-      const core = !strand
+      const gem = !strand
       let dist = 0
       for (let i = 0; i < length; i++) {
         if (i) dist += past[i - 1].distanceTo(past[i])
         const u = unit(dist / max)
         const wave = settings.reduced ? 0 : 0.23 * sin(dist * 1.37 - now * 10.8)
-        const radius = core ? 0.3 : 0.085
+        const radius = gem ? 0.3 : 0.085
         const w = radius * (1 - u * 0.8) * (1 + heat * 0.25)
         const pivot = strand * (0.49 + 0.48 * u + wave * u) + wave * u * 0.51
         point.copy(past[i])
@@ -506,17 +504,17 @@ export function createEffects(scene, settings) {
         span.set(w, w * (0.3 * strand + wave * u), 0)
         if ((fever || warp) && !settings.reduced)
           tint.setHSL((now * 0.6 + u * 0.5 + strand * 0.22 + 1) % 1, 0.97, 0.62)
-        else if (r.diving) tint.setHex(core ? coral : gold)
-        else if (burn) tint.setHex(core ? gold : strand === 1 ? coral : 0xff6b0a)
+        else if (r.diving) tint.setHex(gem ? coral : gold)
+        else if (burn) tint.setHex(gem ? gold : strand === 1 ? coral : 0xff6b0a)
         else tint.setHex(color[strand + 1])
         bands.point(
           !i,
           point,
           span,
           tint,
-          flying * (1 - u * u) * (core ? 0.42 : 0.7) * (settings.reduced ? 0.51 : 1),
+          flying * (1 - u * u) * (gem ? 0.42 : 0.7) * (settings.reduced ? 0.51 : 1),
         )
-        if (i % 9 === 2 && !core && !settings.reduced && density > 0.5) {
+        if (i % 9 === 2 && !gem && !settings.reduced && density > 0.5) {
           const size = 0.066 + 0.074 * heat
           draw(
             GLINT,
@@ -555,23 +553,6 @@ export function createEffects(scene, settings) {
         const u = (now * 3.1 + i * 0.25) % 1
         const w = 0.98 + u * 3.8
         draw(RING, r.x, r.y, -r.z + u * 4, w, w, 0, i % 2 ? purple : blue, (1 - u) * 0.49)
-      }
-    }
-    if (r.magnet > 0) {
-      const glow = smoothstep(r.magnet, 0, 0.35)
-      for (let pole = 0; pole < 2; pole++) {
-        const hue = pole ? blue : coral
-        tint.setHex(hue)
-        for (let i = 0; i <= 19; i++) {
-          const s = i / 19
-          const a = now * 5 + PI * (pole + s * 0.78)
-          point.set(r.x + 1.26 * cos(a), r.y - 0.13 + 0.38 * sin(a + 0.4), -r.z + 1.17 * sin(a))
-          span.set(0.056 * cos(a), 0.07, 0.056 * sin(a))
-          bands.point(!i, point, span, tint, s * glow)
-        }
-        draw(SPARK, point.x, point.y, point.z, 0.55, 0.48, -now * 5, hue, glow)
-        draw(GLINT, point.x, point.y, point.z, 0.17, 0.23, 0.1, white, glow)
-        draw(LIGHT, point.x, point.y, point.z, 0.69, 0.69, 0, hue, 0.7 * glow)
       }
     }
   }

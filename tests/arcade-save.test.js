@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  LAND_GEMS,
   UPGRADES,
+  addGems,
   arcade,
   attachPower,
   awardRun,
@@ -17,14 +19,15 @@ import {
   upgradeCost,
 } from '../src/arcade-save.js'
 import { DISCS, RARITY_COLORS } from '../src/arcade-discs.js'
+import { LANDS, depthOf, landAt } from '../src/arcade-journey.js'
 import { POWERS } from '../src/arcade-powers.js'
-import { RARITIES } from '../src/discs.js'
-import { load, persist, SAVE_KEY, transact, fresh } from '../src/save.js'
+import { load, persist, SAVE_KEY, fresh } from '../src/save.js'
 import { createRun, stepRun } from '../src/arcade-physics.js'
-import { CAMPAIGN, makeRound } from '../src/courses.js'
 
 const sample = { done: true, seed: 177, z: 217.89, score: 1500, hoops: 4, maxCombo: 3, coins: 14 }
-const empty = { earned: 0, cores: 0, records: [] }
+const empty = { earned: 0, gems: 0, records: [] }
+const metres = (feet) => feet * 0.3048
+const landOf = (distance) => landAt(depthOf(distance))
 
 function memory() {
   const slots = new Map()
@@ -69,8 +72,8 @@ test('unusable flight data and numeric overflow cannot corrupt the wallet or per
     { distance: Infinity },
     { distance: -1 },
     { jumps: 0.25 },
-    { coresFound: -1 },
-    { coresSpent: 4 },
+    { gemsFound: -1 },
+    { gemsSpent: 4 },
     { powers: { lucky: 9 } },
     { score: 1.1 },
     { hoops: -4 },
@@ -93,7 +96,7 @@ const store = [
     id,
     max: maxLevel,
     wallet: 'bank',
-    other: 'cores',
+    other: 'gems',
     cost: (n) => upgradeCost(id, n),
     level: (a) => a.levels[id],
     buy: (save) => buyUpgrade(save, id),
@@ -101,14 +104,14 @@ const store = [
   ...POWERS.map(({ id, prices }) => ({
     id,
     max: prices.length,
-    wallet: 'cores',
+    wallet: 'gems',
     other: 'bank',
     cost: (n) => powerCost(id, n),
     level: (a) => a.powers[id],
     buy: (save) => buyPower(save, id),
   })),
 ]
-test('coins buy upgrades, cores buy power-ups, and each charges the displayed price', () => {
+test('coins buy upgrades, gems buy power-ups, and each charges the displayed price', () => {
   for (const item of store) {
     const save = fresh()
     const a = arcade(save)
@@ -145,7 +148,7 @@ test('coins buy upgrades, cores buy power-ups, and each charges the displayed pr
 test('power-ups clip into limited slots and only attached ones fly', () => {
   const save = fresh()
   const a = arcade(save)
-  a.cores = 1000
+  a.gems = 1000
   assert.ok(buyPower(save, 'wings'))
   assert.ok(buyPower(save, 'gyro'))
   // The first fills the only slot. The second waits on the shelf.
@@ -154,10 +157,10 @@ test('power-ups clip into limited slots and only attached ones fly', () => {
   assert.equal(attachPower(save, 'lucky'), false)
   assert.ok(attachPower(save, 'gyro'))
   assert.deepEqual(a.attached, ['gyro'])
-  const before = a.cores
-  assert.equal(slotCost(1), 8)
+  const before = a.gems
+  assert.equal(slotCost(1), 30)
   assert.ok(buySlot(save))
-  assert.equal(a.cores, before - 8)
+  assert.equal(a.gems, before - 30)
   assert.ok(attachPower(save, 'wings'))
   assert.deepEqual(a.attached, ['gyro', 'wings'])
   assert.ok(attachPower(save, 'gyro'))
@@ -173,6 +176,7 @@ test('power-ups clip into limited slots and only attached ones fly', () => {
 })
 
 test('rarer discs cost more, pay more and use the shared rarity ladder', () => {
+  const RARITIES = Object.keys(RARITY_COLORS)
   const tier = (d) => RARITIES.indexOf(d.rarity)
   for (let i = 0; i < DISCS.length; i++) {
     const d = DISCS[i]
@@ -186,41 +190,71 @@ test('rarer discs cost more, pay more and use the shared rarity ladder', () => {
   const pay = (extra) => awardRun(fresh(), { ...sample, ...extra }).earned
   const base = pay({})
   for (let i = 1; i < DISCS.length; i++) assert.ok(DISCS[i].coins > DISCS[i - 1].coins)
-  assert.ok(Math.abs(pay({ ride: 'shark' }) / base - 3) < 0.03)
+  assert.ok(Math.abs(pay({ ride: 'gold' }) / base - 3) < 0.03)
   assert.ok(Math.abs(pay({ powers: { lucky: 3 } }) / base - 1.5) < 0.03)
 })
 
-test('cores settle once per finished run and can never go negative', () => {
+test('gems settle once per finished run and can never go negative', () => {
   const save = fresh()
   const a = arcade(save)
-  a.cores = 3
-  const run = { ...sample, coresFound: 2, coresSpent: 3, jumps: 2 }
-  assert.equal(awardRun(save, run).cores, 2)
-  assert.equal(a.cores, 2)
+  a.gems = 3
+  const run = { ...sample, gemsFound: 2, gemsSpent: 3, jumps: 2 }
+  assert.equal(awardRun(save, run).gems, 2)
+  assert.equal(a.gems, 2)
   assert.equal(a.wormholes, 2)
   assert.deepEqual(awardRun(save, run), empty)
-  assert.equal(a.cores, 2)
-  assert.deepEqual(awardRun(save, { ...sample, coresSpent: 3 }), empty)
-  assert.equal(a.cores, 2)
+  assert.equal(a.gems, 2)
+  assert.deepEqual(awardRun(save, { ...sample, gemsSpent: 3 }), empty)
+  assert.equal(a.gems, 2)
 })
 
-test('distance multiplies pay steadily without letting one jump buy the shop', () => {
+test('distance multiplies pay steadily without letting one throw buy the shop', () => {
   const save = fresh()
-  const far = (distance) => awardRun(save, { ...sample, distance })
-  const near = far(300).earned
-  const runs = [3000, 30000, 300000, 3000000].map((d) => far(d))
+  const far = (feet) => awardRun(save, { ...sample, distance: metres(feet) })
+  const near = far(100).earned
+  // The same flight, ending at the gate of each land in turn.
+  const runs = LANDS.slice(1).map(({ feet }) => far(feet * 1.001))
   assert.ok(runs.every((r) => r.records.includes('distance')))
   runs.reduce((last, r) => {
-    assert.ok(r.earned > last * 2 && r.earned < last * 5)
+    assert.ok(r.earned > last * 1.5 && r.earned < last * 2)
     return r.earned
   }, near)
-  assert.ok(runs.at(-1).earned < upgradeCost('launch', 9))
+  assert.ok(runs.at(-1).earned < upgradeCost('launch', 16))
   assert.equal(distanceBonus(0), 1)
-  assert.deepEqual(far(5000).records, [])
-  assert.equal(arcade(save).best.distance, 3000000)
 })
 
-test('a player can save cores for Warp Drive, reload, and open a wormhole with a spare one', () => {
+test('each land pays its gems once, even when a throw skips several', () => {
+  const save = fresh()
+  const a = arcade(save)
+  const far = (feet, extra) => awardRun(save, { ...sample, distance: metres(feet), ...extra }).gems
+  assert.equal(far(1900), 0)
+  assert.equal(far(2100), 1)
+  assert.equal(far(2200), 0)
+  // Red Canyon, the Glacier and Fire Mountain in one throw.
+  assert.equal(far(300000), 3 + 4 + 5)
+  assert.equal(far(1500), 0)
+  // Gems found on the way still count, in an old land or a new one.
+  assert.equal(far(1500, { gemsFound: 1 }), 1)
+  assert.equal(far(1.2e6, { gemsFound: 2 }), 2 + 6)
+  assert.equal(far(1e13), 8 + 10 + 12 + 15 + 20 + 50)
+  assert.equal(far(9e13), 0)
+  assert.equal(a.club, LANDS.length - 1)
+  assert.equal(a.gems, 3 + 134)
+  assert.equal(LAND_GEMS.length, LANDS.length)
+  // Paid lands stay paid after a reload.
+  const storage = memory()
+  assert.ok(persist(save, storage))
+  assert.equal(awardRun(load(storage), { ...sample, distance: metres(9e13) }).gems, 0)
+})
+
+test('test gem packs add exactly what they say', () => {
+  const save = fresh()
+  assert.ok(addGems(save, 160))
+  for (const bad of [-5, 1.5, NaN, '50', Infinity]) assert.equal(addGems(save, bad), false)
+  assert.equal(arcade(save).gems, 160)
+})
+
+test('a player can save gems for Warp Drive, reload, and open a wormhole with a spare one', () => {
   const storage = memory()
   const launch = (save) => {
     const run = createRun({ seed: 1, ...loadout(save) })
@@ -231,64 +265,93 @@ test('a player can save cores for Warp Drive, reload, and open a wormhole with a
   const save = load(storage)
   const first = launch(save)
   assert.equal(first.jumps, 0)
-  arcade(save).cores = powerCost('warp', 0) + 1
+  arcade(save).gems = powerCost('warp', 0) + 1
   assert.ok(buyPower(save, 'warp'))
   assert.ok(persist(save, storage))
   const restored = load(storage)
   const next = launch(restored)
   assert.equal(next.jumps, 1)
   assert.ok(next.distance > first.distance)
-  assert.equal(arcade(restored).cores, next.coresFound)
+  const discovered = LAND_GEMS.slice(landOf(first.distance) + 1, landOf(next.distance) + 1)
+  assert.equal(
+    arcade(restored).gems,
+    discovered.reduce((sum, n) => sum + n, next.gemsFound),
+  )
   assert.equal(arcade(restored).best.distance, next.distance)
 })
 
 test('first-release profiles keep their upgrades, Warp Drive, styles and records, once', () => {
   const storage = memory()
-  const old = fresh()
+  const old = { version: 1, settings: { units: 'm', quality: 'medium' }, cash: 432 }
   old.arcade = {
     bank: 4000,
     spent: 40,
     levels: { launch: 1, bounce: 0, boost: 5, magnet: 3, drive: 8 },
-    owned: ['stock', 'pizza', 'shark'],
+    owned: ['basic', 'pizza', 'shark'],
     skin: 'shark',
     runs: 27,
     best: { distance: 10125412, score: 9, hoops: 2, combo: 1 },
   }
-  assert.ok(persist(old, storage))
+  const shared = JSON.stringify(old)
+  storage.setItem('disc-golf-frenzy.save', shared)
   const save = load(storage)
   const check = (a) => {
-    assert.deepEqual(a.levels, { launch: 2, bounce: 0, boost: 10, magnet: 6 })
+    // Levels doubled when upgrades went to ten, then Throw Power doubled again.
+    assert.deepEqual(a.levels, { launch: 4, bounce: 0, boost: 10, magnet: 6 })
     assert.equal(a.powers.warp, 8)
     assert.deepEqual(
       [a.attached, a.slots, a.skin, a.owned],
-      [['warp'], 1, 'shark', ['stock', 'pizza', 'shark']],
+      [['warp'], 1, 'gold', ['basic', 'glow', 'gold']],
     )
-    assert.deepEqual([a.bank, a.cores, a.runs, a.best.distance], [20000, 0, 27, 10125412])
+    assert.deepEqual([a.bank, a.gems, a.runs, a.best.distance], [20000, 0, 27, 10125412])
   }
   check(arcade(save))
+  assert.equal(save.settings.units, 'm')
   assert.ok(persist(save, storage))
   check(arcade(load(storage)))
+  // The other game still owns the shared profile.
+  assert.equal(storage.getItem('disc-golf-frenzy.save'), shared)
 })
 
-test('starting over clears Frenzy only and keeps live references', () => {
+test('the second release becomes gems and real discs without paying for old lands', () => {
   const save = fresh()
-  save.cash = 777
+  save.arcade = {
+    rev: 2,
+    cores: 7,
+    bank: 50,
+    skin: 'halo',
+    owned: ['stock', 'gold', 'halo'],
+    levels: { launch: 10, bounce: 3 },
+    best: { distance: 400000 },
+  }
   const a = arcade(save)
-  Object.assign(a, { bank: 900, cores: 4, runs: 12 })
+  assert.deepEqual([a.gems, a.skin, a.owned, a.club], [7, 'galaxy', ['basic', 'holo', 'galaxy'], 5])
+  assert.deepEqual([a.levels.launch, a.levels.bounce], [20, 3])
+  assert.ok(!('cores' in a))
+  assert.equal(awardRun(save, { ...sample, distance: 400001 }).gems, 0)
+})
+
+test('starting over clears progress and keeps settings and live references', () => {
+  const save = fresh()
+  save.settings.units = 'm'
+  const a = arcade(save)
+  Object.assign(a, { bank: 900, gems: 4, runs: 12, skin: 'gold', owned: ['basic', 'gold'] })
   a.powers.warp = 6
   a.attached = ['warp']
-  const golf = structuredClone({ ...save, arcade: null })
+  a.styles.trail.push('fire')
+  a.worn.trail = 'fire'
+  a.club = 5
   assert.equal(resetArcade(save), a)
   assert.deepEqual(a, arcade(fresh()))
-  assert.deepEqual({ ...save, arcade: null }, golf)
+  assert.equal(a.skin, 'basic')
+  assert.equal(save.settings.units, 'm')
 })
 
-test('discs are a one-time purchase and never touch the golf bag', () => {
+test('discs are a one-time purchase', () => {
   const save = fresh()
-  const original = structuredClone(save)
   const a = arcade(save)
-  assert.equal(selectDisc(save, 'shark'), false)
-  assert.equal(a.skin, 'stock')
+  assert.equal(loadout(save).ride, 'basic')
+  assert.equal(selectDisc(save, 'gold'), false)
   a.bank = DISCS.reduce((sum, d) => sum + d.price, 0)
   const start = a.bank
   for (const { id, price } of DISCS) {
@@ -299,41 +362,26 @@ test('discs are a one-time purchase and never touch the golf bag', () => {
   }
   for (const { id } of DISCS) assert.equal(selectDisc(save, id), true)
   assert.deepEqual([a.bank, a.spent, a.owned.length], [0, start, DISCS.length])
-  assert.deepEqual(save, { ...original, arcade: a })
 })
 
-test('an older golf profile retains its checkpoint, currencies and gear across arcade play, stale tabs and backup recovery', () => {
+test('a stale tab cannot overwrite newer progress and a damaged save falls back', () => {
   const storage = memory()
-  const old = fresh()
-  const round = makeRound(CAMPAIGN[3], 1, 'frenzy')
-  old.round = {
-    round,
-    id: 'old:round',
-    index: 1,
-    lie: round.holes[1].tee,
-    scores: [{ strokes: 3, penalties: 0 }],
-  }
-  old.settings.units = 'm'
-  old.tutorial = 3
-  old.owned.push('cosmetic')
-  assert.ok(transact(old, { id: 'golf:1', reason: 'Round win', cash: 38, gems: 2 }))
-  assert.ok(persist(old, storage))
   const save = load(storage)
+  for (let n = 0; n < 3; n++) awardRun(save, { ...sample })
+  assert.ok(persist(save, storage))
   const stale = load(storage)
-  const golf = structuredClone(save)
-  const a = arcade(save)
-  for (let n = 0; n < 12; n++) awardRun(save, { ...sample })
-  assert.ok(buyUpgrade(save, 'boost'))
-  arcade(save).bank += 600
-  assert.ok(selectDisc(save, 'donut'))
+  awardRun(save, { ...sample })
   assert.ok(persist(save, storage))
   awardRun(stale, { ...sample })
-  assert.equal(persist(stale, storage), false)
-  assert.deepEqual(load(storage), { ...golf, arcade: a })
+  assert.ok(persist(stale, storage) === false)
   storage.setItem(SAVE_KEY, '{')
   const recovered = load(storage)
-  assert.deepEqual(arcade(recovered), a)
-  assert.deepEqual(recovered, { ...golf, arcade: a })
+  assert.deepEqual(arcade(recovered), arcade(save))
+  for (const junk of ['null', '[]', '7', '{"version":9}']) {
+    const other = memory()
+    other.setItem(SAVE_KEY, junk)
+    assert.deepEqual(arcade(load(other)), arcade(fresh()))
+  }
 })
 
 test('repair only invalid arcade fields and keep valid individual purchases and records', () => {
@@ -341,36 +389,46 @@ test('repair only invalid arcade fields and keep valid individual purchases and 
   save.arcade = {
     bank: 73,
     runs: -2,
-    skin: 'pizza',
-    owned: ['shark', 'shark', 'invisible'],
-    rev: 2,
+    skin: 'glow',
+    owned: ['gold', 'gold', 'invisible'],
+    rev: 3,
     levels: { launch: 4, bounce: 16, boost: '3' },
     powers: { warp: 2, wings: 9, lucky: 1 },
     attached: ['wings', 'warp', 'warp', 'lucky', 'ghost'],
     slots: 2,
+    styles: { disc: ['lava', 'lava', 'ghost'], trail: 'fire', aura: ['halo'], hats: ['top'] },
+    worn: { disc: 'neon', trail: 'fire', aura: 'halo' },
     best: { score: 300, distance: 52.3, combo: NaN },
   }
   const a = arcade(save)
   const none = Object.fromEntries(POWERS.map(({ id }) => [id, 0]))
   assert.deepEqual(a, {
-    rev: 2,
-    cores: 0,
+    rev: 3,
+    club: 0,
+    gems: 0,
     wormholes: 0,
     bank: 73,
     spent: 0,
     runs: 0,
-    skin: 'stock',
-    owned: ['stock', 'shark'],
+    skin: 'basic',
+    owned: ['basic', 'gold'],
     levels: { launch: 4, bounce: 0, boost: 0, magnet: 0 },
     powers: { ...none, warp: 2, lucky: 1 },
     attached: ['warp', 'lucky'],
     slots: 2,
+    styles: { disc: ['lava'], trail: ['ribbon'], aura: ['none', 'halo'], impact: ['spark'] },
+    worn: { disc: null, trail: 'ribbon', aura: 'halo', impact: 'spark' },
     best: { score: 300, distance: 52.3, combo: 0, hoops: 0 },
   })
-  assert.equal(selectDisc(save, 'shark'), true)
+  assert.equal(selectDisc(save, 'gold'), true)
   assert.equal(arcade(save), a)
   assert.equal(a.bank, 73)
-  for (const broken of [[], 'bad', null, { bank: '9', owned: 'stock', levels: [], best: 0 }]) {
+  for (const broken of [
+    [],
+    'bad',
+    null,
+    { bank: '9', owned: 'basic', levels: [], best: 0, styles: 4, worn: [] },
+  ]) {
     save.arcade = broken
     assert.deepEqual(arcade(save), arcade(fresh()))
   }

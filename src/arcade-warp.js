@@ -1,10 +1,12 @@
-// A wormhole only ever opens when the pilot spends Warp Cores on it. Nothing
-// on the track charges one or pulls the rider back in, so a jump can't repeat.
-// The next playable section starts at the far mouth. Use its local coordinate
-// for collision precision and world distance for records.
-const ranges = [0, 420, 1400, 4400, 14200, 45000, 145000, 465000, 1500000]
-export const driveLevel = (n) => Math.min(ranges.length - 1, Math.max(0, Math.trunc(n) || 0))
-export const jumpMeters = (level) => ranges[driveLevel(level)]
+import { SPAN } from './arcade-journey.js'
+
+// A wormhole only ever opens when the pilot spends gems on it. Nothing on the
+// track charges one or pulls the rider back in, so a jump can't repeat.
+// It skips part of the journey, measured in lands. Later ones in the same run
+// skip less, so the far end is always earned by throwing.
+const skips = [0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
+export const driveLevel = (n) => Math.min(skips.length - 1, Math.max(0, Math.trunc(n) || 0))
+export const jumpDepth = (level, jumps = 0) => skips[driveLevel(level)] * 0.6 ** jumps
 export const boostWindow = (u) => u >= 0.32 && u <= 0.73
 
 // Each extra wormhole in the same run costs twice as much as the last, and the
@@ -13,7 +15,7 @@ export const gateCost = (jumps) => 2 ** jumps
 export const REST = 180
 const LEAD = 34
 
-// Every eighth wormhole a player opens is a supernova with double the range.
+// Every eighth wormhole a player opens is a supernova that skips half as far again.
 // It's a promise, not a roll: the game always shows how many are left.
 export const SUPERNOVA = 8
 export const untilSupernova = (opened) => SUPERNOVA - (opened % SUPERNOVA)
@@ -33,9 +35,9 @@ export function gateReady(r) {
 
 export function openGate(r) {
   const cost = gateCost(r.jumps)
-  if (!gateReady(r) || r.cores < cost) return false
-  r.cores -= cost
-  r.coresSpent += cost
+  if (!gateReady(r) || r.gems < cost) return false
+  r.gems -= cost
+  r.gemsSpent += cost
   r.gate = {
     x: Math.max(-7, Math.min(7, r.x + r.vx * 0.3)),
     y: Math.max(6, Math.min(13, r.y + 1)),
@@ -50,7 +52,7 @@ export function openGate(r) {
 }
 
 // The open mouth reels the rider in along a closing curve, so an opened gate
-// can't be missed and never wastes the core.
+// can't be missed and never wastes the gem.
 export function approachGate(r) {
   const g = r.gate
   r.vz = Math.max(r.vz, 34)
@@ -69,7 +71,7 @@ export function enterGate(r) {
     duration: r.jumps === 0 ? 1.65 : 1.4,
     type,
     tier,
-    meters: jumpMeters(tier) * (type === 'supernova' ? 2 : 1),
+    skip: jumpDepth(tier, r.jumps) * (type === 'supernova' ? 1.5 : 1),
     extra: 0,
     boostAt: null,
   }
@@ -80,36 +82,27 @@ export function enterGate(r) {
   return type
 }
 
-// A cubic distance curve gives zero entry and exit velocity relative to
-// the mouths. A timed boost adds a second pulse starting at the tap, so
-// neither position nor speed jumps when the player hits the accelerator.
-const integral = (u) => u * u * (3 - 2 * u)
-const rate = (u) => 6 * u * (1 - u)
+// A cubic curve gives zero entry and exit speed relative to the mouths. A timed
+// boost adds a second pulse starting at the tap, so nothing ever jolts.
+const ease = (u) => u * u * (3 - 2 * u)
 export function travelWarp(r, dt, boost) {
   const w = r.warp
   w.elapsed += dt
   const u = Math.min(1, w.elapsed / w.duration)
-  // Swap the scenery behind the fully opaque section of the tunnel.
-  // The local track and the pilot's upcoming line stay continuous.
-  if (w.progress < 0.5 && u >= 0.5) r.zoneOffset += w.type === 'supernova' ? 600 : 300
   w.progress = u
   if (boost && w.boostAt === null && boostWindow(u)) {
     w.boostAt = u
-    w.extra = Math.round(w.meters * 0.5)
+    w.extra = w.skip * 0.5
     r.slingshots++
   }
-  const span = 1 - (w.boostAt ?? 0)
-  const v = w.boostAt === null ? 0 : (u - w.boostAt) / span
-  r.distance = r.z + r.warpMeters + w.meters * integral(u) + w.extra * integral(v)
-  r.warpSpeed = (w.meters * rate(u) + (w.extra * rate(v)) / span) / w.duration
-  r.peakSpeed = Math.max(r.peakSpeed, r.warpSpeed)
-  if (u < 1) return
-  r.warpMeters += w.meters + w.extra
-  r.distance = r.z + r.warpMeters
+  const v = w.boostAt === null ? 0 : (u - w.boostAt) / (1 - w.boostAt)
+  const depth = (r.z * r.rate) / SPAN + r.warpDepth + w.skip * ease(u) + w.extra * ease(v)
+  if (u < 1) return depth
+  r.warpDepth += w.skip + w.extra
   r.warp = null
-  r.warpSpeed = 0
   r.vz = Math.min(r.speedLimit, r.vz + 2 + w.tier * 0.32 + (w.extra ? 3 : 0))
   r.vx *= 0.3
   r.vy = Math.min(4, 6 - r.y * 0.36)
   r.fuel = Math.min(100, r.fuel + (w.extra ? 10 : 4))
+  return depth
 }

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DISCS } from '../src/arcade-discs.js'
-import { STEP, createRun, stepRun, trajectory } from '../src/arcade-physics.js'
+import { SPAN, metresAt } from '../src/arcade-journey.js'
+import { MAX_LEVELS, STEP, createRun, rateAt, stepRun, trajectory } from '../src/arcade-physics.js'
 
 // Isolate individual hits without having to find a seed with that exact
 // encounter. All flight and collision steps use the production integrator.
@@ -107,41 +108,16 @@ test('gadget hits are one-shot and each gives its own kick', () => {
   const pad = hit('trampoline')
   assert(bomb.vz > pad.vz && pad.vy > bomb.vy && bomb.vy > 14)
   assert(hit('rocket').rocket > 0)
-  assert(hit('magnet').magnet > 4)
-  assert(hit('balloon').fuel > 20)
-  const core = hit('core')
-  assert.deepEqual([core.cores, core.coresFound, core.coresSpent], [1, 1, 0])
-})
-
-test('mystery boxes vary by seed, have stable contents and award the actual item', () => {
-  const seen = new Set()
-  for (let seed = 0; seed < 64; seed++) {
-    const reward = () => {
-      const r = track({ seed }, [{ type: 'box' }])
-      r.fuel = 0
-      return stepRun(r)
-    }
-    const r = reward()
-    const event = r.events[0]
-    assert.equal(event.points, 250)
-    assert.equal(event.extra, reward().events[0].extra)
-    seen.add(event.extra)
-    if (event.extra === 'jackpot') {
-      assert.equal(r.coins, 12)
-      assert.equal(r.fuel, 100)
-    } else if (event.extra === 'bomb') assert(r.vy >= 17)
-    else if (event.extra === 'core') assert.equal(r.coresFound, 1)
-    else assert(r[event.extra] > 0)
-  }
-  assert.deepEqual(seen, new Set(['rocket', 'bomb', 'magnet', 'jackpot', 'core']))
+  const gem = hit('gem')
+  assert.deepEqual([gem.gems, gem.gemsFound, gem.gemsSpent], [1, 1, 0])
 })
 
 test('all four upgrades change play and the launch has a snapshot of the garage', () => {
-  const levels = { launch: 10, bounce: 10, boost: 10, magnet: 10 }
+  const levels = { ...MAX_LEVELS }
   const stock = track({}, [{ type: 'coin', x: 4 }])
   const pro = track({ levels }, [{ type: 'coin', x: 4 }])
   levels.launch = 0
-  assert.equal(pro.levels.launch, 10)
+  assert.equal(pro.levels.launch, MAX_LEVELS.launch)
   assert(pro.vz > stock.vz)
   for (const r of [stock, pro]) advance(r, 0.5, { boost: true })
   assert(pro.fuel > stock.fuel)
@@ -165,7 +141,7 @@ test('a saved burst can recover a skid but weak fuel cannot repeatedly restart t
 
 test('seeds and fixed-step control tapes reproduce the whole run, then freeze on finish', () => {
   const play = () =>
-    advance(createRun({ seed: 144 }), 120, (r) => ({
+    advance(createRun({ seed: 26 }), 120, (r) => ({
       steer: Math.sin(r.tick * 0.02),
       boost: r.y < 5 && !r.diving,
       dive: r.y > 17,
@@ -182,7 +158,7 @@ test('seeds and fixed-step control tapes reproduce the whole run, then freeze on
 })
 
 test('unattended launches, held thrust and repeated dive all settle at maximum upgrades', () => {
-  const levels = { launch: 10, bounce: 10, boost: 10, magnet: 10 }
+  const levels = MAX_LEVELS
   for (let seed = 0; seed < 12; seed++) {
     for (const input of [{}, { boost: true }, (run) => ({ dive: run.diveReady })]) {
       const r = advance(createRun({ seed, levels }), 120, input)
@@ -194,41 +170,37 @@ test('unattended launches, held thrust and repeated dive all settle at maximum u
   }
 })
 
-test('every sixth hoop in a row earns a core and a broken chain starts again', () => {
-  const ring = (n, x = 0) => ({ type: 'hoop', row: n, x, z: 0.3 + n * 0.6, y: 3.6, r: 4 })
-  const r = track({}, [...Array.from({ length: 6 }, (_, n) => ring(n)), ring(6, 12), ring(7)])
-  advance(r, 0.4)
-  assert.equal(r.hoops, 7)
-  assert.equal(r.maxCombo, 6)
-  assert.equal(r.combo, 1)
-  assert.equal(r.coresFound, 1)
-  assert.equal(r.events.find((e) => e.type === 'core').extra, 'chain')
-})
-
-test('a hands-off throw flies at least as far after each Power Rim upgrade', () => {
+test('a hands-off throw flies at least as far after each Throw Power upgrade', () => {
   const typical = (launch) => {
-    const runs = Array.from(
-      { length: 60 },
-      (_, seed) => advance(createRun({ seed, levels: { launch } }), 120).z,
+    const runs = Array.from({ length: 60 }, (_, seed) =>
+      advance(createRun({ seed, levels: { launch } }), 120),
     )
-    return runs.sort((a, b) => a - b)[30]
+    const middle = (key) => runs.map((r) => r[key]).sort((a, b) => a - b)[30]
+    return { z: middle('z'), depth: middle('depth') }
   }
   const stock = typical(0)
-  for (const launch of [1, 2, 4, 6, 8, 10]) assert(typical(launch) >= stock * 0.98, 'level ' + launch)
-  assert(typical(10) > stock * 1.15)
+  let last = stock
+  for (const launch of [1, 2, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40]) {
+    const next = typical(launch)
+    assert(next.z >= stock.z * 0.98, 'level ' + launch)
+    assert(next.depth >= last.depth * 0.98, 'level ' + launch)
+    last = next
+  }
+  assert(last.z > stock.z * 1.15)
+  assert(last.depth > stock.depth * 6)
 })
 
 test('every disc is thrown with its own ratings and costlier ones never fly worse', () => {
   const launch = (ride) => createRun({ ride })
-  assert(launch('meteor').vz > launch('stock').vz)
-  assert.equal(createRun({ ride: 'nope' }).ride, 'stock')
+  assert(launch('magma').vz > launch('basic').vz)
+  assert.equal(createRun({ ride: 'nope' }).ride, 'basic')
   const typical = (ride) => {
     const runs = Array.from({ length: 60 }, (_, seed) => advance(createRun({ seed, ride }), 120).z)
     return runs.sort((a, b) => a - b)[30]
   }
-  const stock = typical('stock')
+  const stock = typical('basic')
   for (const { id } of DISCS) assert(typical(id) >= stock * 0.99, id)
-  assert(typical('void') > stock * 1.2)
+  assert(typical('eclipse') > stock * 1.2)
 })
 
 test('a clean flick beats a plain release by a little', () => {
@@ -309,4 +281,15 @@ test('only the first touch of the deck is a skip shot', () => {
   stepRun(r)
   assert.equal(r.events.at(-1).extra, undefined)
   assert(r.vy < 6)
+})
+
+test('Throw Power multiplies the ground covered without changing the track', () => {
+  const { launch } = MAX_LEVELS
+  const weak = advance(createRun({ seed: 4 }), 120)
+  const strong = advance(createRun({ seed: 4, levels: { launch } }), 120)
+  assert.equal(weak.depth, weak.z / SPAN)
+  assert.equal(strong.depth, (strong.z * rateAt(launch)) / SPAN)
+  for (const r of [weak, strong]) assert.equal(r.distance, metresAt(r.depth))
+  assert(strong.distance > weak.distance * 15)
+  assert(strong.z < weak.z * 3)
 })

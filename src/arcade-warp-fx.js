@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { loadParts } from './arcade-look.js'
 
 const { smoothstep, clamp } = T.MathUtils
 const tau = Math.PI * 2
@@ -198,166 +197,6 @@ const streamFragment =
   }
 `
 
-// The six lanes hold ringed gas giants, a tiny island world and toy
-// constellations built for the tunnel.
-// The assembly is flattened once. All flybys share a single GPU draw.
-function orbits(models) {
-  const points = [],
-    normals = [],
-    tint = [],
-    info = [],
-    indices = []
-  const c = new T.Color(),
-    v = new T.Vector3(),
-    q = new T.Quaternion(),
-    e = new T.Euler()
-  const globe = new T.SphereGeometry(1, 32, 20)
-  const moon = new T.SphereGeometry(1, 12, 8)
-  const ring = new T.RingGeometry(1.22, 1.78, 72)
-  const stone = new T.DodecahedronGeometry(1)
-  function piece(slot, kind, g, color, size, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    if (!g) return
-    const start = points.length / 3
-    if (!g.attributes.normal) g.computeVertexNormals()
-    const a = g.attributes
-    q.setFromEuler(e.set(rx, ry, rz, 'ZYX'))
-    if (color) c.setHex(color).convertLinearToSRGB()
-    for (let i = 0; i < a.position.count; i++) {
-      v.fromBufferAttribute(a.position, i).applyQuaternion(q).multiplyScalar(size)
-      points.push(x + v.x, y + v.y, z + v.z)
-      v.fromBufferAttribute(a.normal, i).applyQuaternion(q)
-      normals.push(v.x, v.y, v.z)
-      if (!color) c.fromBufferAttribute(a.color, i).convertLinearToSRGB()
-      tint.push(c.r, c.g, c.b)
-      info.push(slot, kind)
-    }
-    for (let i = 0; i < (g.index?.count ?? a.position.count); i++)
-      indices.push(start + (g.index?.getX(i) ?? i))
-  }
-  // Banded moons, shadowed rings and constellations of tiny satellites.
-  for (const slot of [0, 4]) {
-    piece(slot, 1, globe, slot ? 0x48ffff : 0xffab41, 1)
-    piece(slot, 2, ring, slot ? 0xff86cd : 0xffefad, 1, 0, 0, 0, -1.26)
-    piece(slot, 0, moon, 0xe4ecff, 0.218, -1.34, 0.86, -0.65)
-    piece(slot, 0, moon, 0xffe557, 0.109, 1.28, -0.92, 0.34)
-  }
-  piece(2, 3, globe, 0x42efff, 0.84)
-  piece(2, 0, moon, 0xffd773, 0.54, 0, 0.45)
-  piece(2, 0, models.Palm, null, 0.22, 0.03, 0.89, 0, 0.1, 0.54, -0.19)
-  piece(2, 0, models.Palm, null, 0.18, -0.17, 0.89, 0, 0.02, -0.28, 0.33)
-  piece(2, 0, models.Star, null, 0.37, 1.13, 0.35, 0, 0, 0.48, 0.27)
-  piece(2, 0, models.Star, null, 0.23, 1.45, 0.69, 0, 0, -0.31, -0.3)
-  if (models.Dolphin) {
-    piece(1, 0, models.Dolphin, null, 0.287, 0, 0, 0, 0, 1.25, 0.08)
-    piece(1, 0, moon, 0x111038, 0.058, 0.74, 0.168, 0.385)
-    piece(1, 0, moon, 0xffffff, 0.021, 0.733, 0.187, 0.431)
-    piece(1, 0, models.Star, null, 0.32, -1.63, 0.35, 0, 0, 0.19, -0.37)
-    piece(1, 0, models.Star, null, 0.22, -1.98, -0.2, 0, 0, -0.52, 0.45)
-  }
-  for (const slot of [3, 5]) {
-    const crystal = slot === 3
-    piece(slot, crystal ? 4 : 0, crystal ? models.Gem : models.Bolt, crystal ? 0x7efff1 : null, 0.84)
-    piece(slot, 0, models.Star, null, 0.52, -0.76, 0.39, 0.3, 0, 0.44, 0.35)
-    piece(slot, 0, stone, 0x9284d1, 0.26, -1.37, -0.22, 0.3, 0.4, 0, -0.34)
-    piece(slot, 0, stone, 0xff81af, 0.19, 1.18, -0.14, -0.38, 0.31, 0.54, -0.13)
-  }
-  for (const g of [globe, moon, ring, stone]) g.dispose()
-  const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-  g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
-  g.setAttribute('paint', new T.Float32BufferAttribute(tint, 3))
-  g.setAttribute('orbit', new T.Float32BufferAttribute(info, 2))
-  g.setIndex(indices)
-  return g
-}
-
-const orbitVertex =
-  path +
-  `
-  attribute vec3 paint;
-  attribute vec2 orbit;
-  varying vec3 color,face,surface;
-  varying vec2 point;
-  varying float kind,fade;
-  mat2 tilt(float a){float s=sin(a),c=cos(a);return mat2(c,s,-s,c);}
-  void main(){
-    float id=orbit.x;
-    kind=orbit.y;
-    float u=fract(id/6.+travel*.96+jump*.418);
-    float r=.12+u*(.48+u*1.55);
-    float lane=.69*sin(1.44*id+jump*4.7+travel*1.5);
-    float side=2.*mod(id+step(2.5,id)+step(3.1,jump),2.)-1.;
-    if(screen.x<1.){lane*=1.65;r*=.74;}
-    vec2 mid=axis(r)+r*vec2(side*cos(lane),sin(lane));
-    float size=r*(.159+.02*sin(jump+id*4.));
-    float angle=.58*sin(id*3.+travel*2.7+jump);
-    float spin=.4*cos(travel*4.+id*3.34);
-    if(id==1.)angle+=3.14159*step(0.,side);
-    if(id>=3.&&id!=4.)angle+=travel*3.6;
-    vec3 body=position;
-    face=normal;
-    surface=position;
-    if(id==1.&&side>0.){body.y*=-1.;face.y*=-1.;}
-    if(id>0.&&id!=4.){
-      body.xz=tilt(spin)*body.xz;
-      face.xz=tilt(spin)*face.xz;
-    }
-    body.xy=tilt(angle)*body.xy;
-    face.xy=tilt(angle)*face.xy;
-    point=mid+size*body.xy/(1.-body.z*.089);
-    color=paint;
-    fade=smoothstep(.22,.49,r)*(1.-smoothstep(.9,1.,u));
-    gl_Position=vec4(point/screen,-.972-.012*u-.004*body.z,1.);
-  }
-`
-const orbitFragment =
-  atmosphere +
-  `
-  varying vec3 color,face,surface;
-  varying vec2 point;
-  varying float kind,fade;
-  void main(){
-    float alpha=fade*opacity*smoothstep(1.12,1.94,clearance(point));
-    if(alpha<.018)discard;
-    vec3 n=normalize(face);
-    vec3 c=color;
-    float light=dot(n,normalize(vec3(-.63,.79,.34)));
-    float d=smoothstep(-.18,.04,light);
-    float rim=1.-abs(n.z);
-    if(kind>.5&&kind<1.5){
-      float belt=surface.y+.28*surface.z+.025*sin(8.*surface.x+6.*travel);
-      float s=sin(16.*belt)+.66*sin(28.*belt)+.29*sin(63.*belt);
-      vec3 dark=mix(vec3(.13,.25,.82),vec3(.92,.18,.29),step(.8,c.r));
-      c=mix(dark,c,.5+.47*s);
-      c=mix(c,vec3(1.,.97,.84),.84*smoothstep(.78,1.36,s));
-      c*=1.-.34*smoothstep(.46,.55,surface.x)*step(.05,belt)*step(belt,.27);
-    }else if(kind>3.5){
-      vec3 facets=normalize(cross(dFdx(surface),dFdy(surface)));
-      float k=dot(facets,vec3(.65,.72,.41));
-      c=mix(vec3(.04,.33,.91),vec3(.31,1.,.94),.5+.59*k);
-      c+=vec3(.73)*smoothstep(.73,.89,k);
-      c+=.4*smoothstep(.93,.99,cos(14.*surface.y+6.*surface.x-travel*7.));
-    }else if(kind>2.5){
-      float y=surface.y+.079*cos(6.*surface.x+travel*4.)+.02*sin(31.*surface.x);
-      c=mix(vec3(.07,.27,.96),c,smoothstep(-.65,.04,y));
-      c=mix(c,vec3(1.,.99,.75),smoothstep(.16,.23,y));
-      c+=vec3(.31)*smoothstep(.92,.99,sin(y*28.+.35*sin(surface.x*15.)));
-    }
-    c=c*(.39+.34*d+.36*max(light,0.))+vec3(.048,.01,.14)*(1.-d);
-    c+=vec3(.24,.21,.37)*smoothstep(.34,.81,rim);
-    c=mix(c,vec3(.05,.02,.24),smoothstep(.74,.94,rim)*.93);
-    if(kind>1.5&&kind<2.5){
-      float rr=length(surface);
-      if((rr>1.45&&rr<1.52)||(rr>1.64&&rr<1.69))discard;
-      c=mix(color,vec3(.38,.35,.87),smoothstep(1.26,1.84,rr));
-      c+=(.16+.11*cos(82.*rr));
-      c*=.64+.36*smoothstep(-1.4,-.8,surface.x);
-    }
-    gl_FragColor=sRGBTransferEOTF(clamp(vec4(c,alpha),0.,1.));
-    #include <colorspace_fragment>
-  }
-`
-
 export function createWarpFX(scene, settings) {
   const low = settings.quality === 'low'
   const texture = noiseTile()
@@ -406,29 +245,8 @@ export function createWarpFX(scene, settings) {
   add(new T.PlaneGeometry(1, 1, low ? 80 : 144, low ? 34 : 66), wallVertex, wallFragment, 30)
   const count = low ? 270 : 680
   const stars = add(starStream(count), streamVertex, streamFragment, 31, false)
-  const request = new AbortController()
-  let planets
-  function prepare() {
-    planets = add(orbits({}), orbitVertex, orbitFragment, 32, true, true)
-    if (typeof document === 'undefined') return
-    loadParts('./arcade/warp/toys.glb', request.signal)
-      .then((toys) => {
-        const models = {}
-        for (const [name, [part]] of Object.entries(toys)) models[name] = part.geometry
-        if (!request.signal.aborted) {
-          const combined = orbits(models)
-          planets.geometry.dispose()
-          planets.geometry = combined
-        }
-        for (const g of Object.values(models)) g.dispose()
-      })
-      .catch((error) => {
-        if (!request.signal.aborted) console.warn('Using basic orbital scenery', error.message)
-      })
-  }
   function update({ run, camera, disc }) {
     const jump = run.warp
-    if (!planets && (run.powers?.warp || jump)) prepare()
     group.visible = !!(jump && jump.progress > 0 && jump.progress < 1)
     if (!group.visible) return
     const u = clamp(jump.progress, 0, 1)
@@ -478,7 +296,6 @@ export function createWarpFX(scene, settings) {
     stars.visible = stars.geometry.instanceCount > 0
   }
   function dispose() {
-    request.abort()
     group.removeFromParent()
     texture.dispose()
     for (const mesh of group.children) {

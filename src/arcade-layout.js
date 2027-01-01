@@ -1,4 +1,9 @@
-import { randomStream } from './courses.js'
+// A small repeatable random source. Nearby seeds are mixed apart first.
+function randomStream(seed) {
+  const next = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+  for (let i = 0; i < 4; i++) next()
+  return next
+}
 
 // Each entry describes a 144 m passage, in four rows of [x, y, optional
 // second x, second y]. The main line stays within steering range while
@@ -13,13 +18,6 @@ const lines = [
   [[0, 8], [2, 7, 4, 18], [5, 7, 6, 21], [4, 8]], // tunnel
 ]
 
-// Prefer different surprises in the beach, candy and space sections.
-const specials = [
-  ['balloon', 'rocket', 'box', 'balloon', 'magnet'],
-  ['box', 'balloon', 'magnet', 'box', 'rocket'],
-  ['rocket', 'box', 'magnet', 'rocket', 'balloon'],
-]
-const pick = (rng, choices) => choices[Math.floor(rng() * choices.length)]
 const side = (rng) => (rng() < 0.5 ? -1 : 1)
 
 function route(seed, row) {
@@ -61,14 +59,13 @@ function route(seed, row) {
 // Keep open air between them so the following hoop is always readable.
 export const ROW = 36
 const HOOP = 17
-// A Warp Core replaces the toy on every fourth row, out toward the rail and
-// off the easy line, so grabbing one means steering away and back.
-const CORE_EVERY = 4
+// A Gem is a real find: about one row in five hundred, never in the opening, and
+// off to the side so you have to go and get it.
+const GEM_ODDS = 0.002
 
 function spawn(objects, seed, row) {
   const rng = randomStream(seed ^ Math.imul(row + 1, 0x85ebca6b))
   const base = row * ROW
-  const zone = Math.floor(base / 300) % 3
   const hoop = route(seed, row)
   const previous = row ? route(seed, row - 1) : { x: 0, y: 3.6 }
   const batch = []
@@ -83,20 +80,20 @@ function spawn(objects, seed, row) {
   } else if (row) {
     const dir = side(rng)
     const z = -2 + rng() * 4
-    if (row % CORE_EVERY === 0) {
+    if (row > 5 && rng() < GEM_ODDS) {
       const away = -Math.sign(hoop.x + previous.x || dir)
-      add('core', away * (4.5 + rng() * 3.5), 6.5 + rng() * 4.5, z, 2)
+      add('gem', away * (4.5 + rng() * 3.5), 6.5 + rng() * 4.5, z, 2)
     } else if (row === 1 || rng() < 0.56) {
       // Ground kicks keep low throws alive, off to one side of the line.
       const pad = row === 1 || rng() < 0.5
       const x = dir * (row === 1 ? 1.5 : 1.8 + rng() * 6.5)
       add(pad ? 'trampoline' : 'bomb', x, pad ? 1.2 : 2.1, z, pad ? 2.9 : 2.5)
     } else {
-      // Or a special in the air, between the two hoops or off to one side.
+      // Or a slipstream in the air, between the two hoops or off to one side.
       const near = rng() < 0.6
       const x = near ? (hoop.x + previous.x) * 0.5 : dir * (5 + rng() * 4)
       const y = near ? Math.max(8, (hoop.y + previous.y) * 0.5 + 1) : 8 + rng() * 7
-      add(pick(rng, specials[zone]), x, y, z, 2.3)
+      add('rocket', x, y, z, 2.3)
     }
   }
 

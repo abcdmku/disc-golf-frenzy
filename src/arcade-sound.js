@@ -197,20 +197,16 @@ export function createArcadeSound(settings) {
     else if (e.type === 'gate') {
       play('portal', 0.52, 0.72, pan)
       play('charge', 0.4, 0.7, -pan, 0.1)
-    } else if (e.type === 'core') {
+    } else if (e.type === 'gem') {
       play('coin', 0.5, 0.72, pan)
       play('magnet', 0.42, 1.5, -pan, 0.06)
       play('finish', 0.3, 1.7, 0, 0.12)
-    } else if (e.type === 'box') {
-      play('box', 0.6, variation, pan)
-      if (e.extra === 'jackpot') play('finish', 0.72, 1.22, -pan, 0.19)
-      else if (Object.hasOwn(clips, e.extra)) play(e.extra, 0.56, 1.16, pan, 0.16)
     } else if (Object.hasOwn(clips, e.type)) {
       play(e.type, 0.68, variation, pan)
     }
   }
 
-  function flightLoops(skin) {
+  function flightLoops() {
     const speed = unit(Math.hypot(run.vz, run.vy, run.vx) / 58)
     const turn = Math.tanh(run.vx * 0.055)
     const dive = unit(-run.vy / 28)
@@ -233,10 +229,7 @@ export function createArcadeSound(settings) {
       const portal = !!run.gate
       const rocket = run.rocket > 0
       smooth(engine.gain, level * (rocket ? 0.34 : portal ? 0.18 : 0.26), 0.016)
-      smooth(
-        engine.node.playbackRate,
-        (skin === 'ufo' ? 1.2 : 0.8) + speed * 0.61 + (portal ? 0.87 : rocket ? 0.28 : 0),
-      )
+      smooth(engine.node.playbackRate, 0.8 + speed * 0.61 + (portal ? 0.87 : rocket ? 0.28 : 0))
       smooth(engine.cutoff, portal ? 1300 : rocket ? 7500 : 4500)
       smooth(engine.pan, turn * 0.32)
     } else if (engine) {
@@ -245,7 +238,7 @@ export function createArcadeSound(settings) {
     }
   }
 
-  function update({ run: next, phase, power, skin }) {
+  function update({ run: next, phase, power }) {
     if (disposed) return
     connect()
     const ready = asset?.buffer && !document.hidden && !settings.muted && settings.sfx !== 0
@@ -286,7 +279,7 @@ export function createArcadeSound(settings) {
       play('dive', 0.5 + 0.2 * run.power, 1.35 - 0.2 * run.power)
       play('bounce', 0.24, 1.9)
     }
-    if (phase === 'flight' && !run.done) flightLoops(skin)
+    if (phase === 'flight' && !run.done) flightLoops()
     else if (air || engine) {
       stop(air)
       stop(engine)

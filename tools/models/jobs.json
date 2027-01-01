@@ -1,0 +1,811 @@
+{
+  "scan.py": [
+    {
+      "id": "namaqualand_cliff_01",
+      "near": 7000,
+      "far": 1600,
+      "double": true
+    },
+    {
+      "id": "namaqualand_cliff_02",
+      "near": 9000,
+      "far": 2000,
+      "double": true
+    },
+    {
+      "id": "namaqualand_boulder_02",
+      "near": 5000,
+      "far": 1100,
+      "double": true
+    },
+    {
+      "id": "namaqualand_boulder_03",
+      "near": 4000,
+      "far": 900
+    },
+    {
+      "id": "namaqualand_boulder_04",
+      "near": 4000,
+      "far": 900
+    },
+    {
+      "id": "namaqualand_boulder_06",
+      "near": 4000,
+      "far": 900
+    },
+    {
+      "id": "mountainside",
+      "near": 9000,
+      "far": 2200,
+      "double": true
+    },
+    {
+      "id": "coastal_cliff_02",
+      "near": 9000,
+      "far": 2200,
+      "double": true
+    },
+    {
+      "id": "coast_rocks_05",
+      "near": 6000,
+      "far": 1400,
+      "double": true
+    },
+    {
+      "id": "boulder_01",
+      "near": 4000,
+      "far": 900
+    },
+    {
+      "id": "moon_rock_01",
+      "near": 2600,
+      "far": 600,
+      "ground": false,
+      "pick": "LOD0",
+      "res": 512
+    },
+    {
+      "id": "moon_rock_03",
+      "near": 2600,
+      "far": 600,
+      "ground": false,
+      "pick": "LOD0",
+      "res": 512
+    },
+    {
+      "id": "moon_rock_04",
+      "near": 2600,
+      "far": 600,
+      "ground": false,
+      "pick": "LOD0",
+      "res": 512
+    },
+    {
+      "id": "moon_rock_06",
+      "near": 2600,
+      "far": 600,
+      "ground": false,
+      "pick": "LOD0",
+      "res": 512
+    },
+    {
+      "id": "tree_stump_01",
+      "near": 5000,
+      "far": 1200,
+      "double": true
+    },
+    {
+      "id": "root_cluster_01",
+      "near": 7000,
+      "far": 1600,
+      "double": true
+    },
+    {
+      "id": "dead_tree_trunk_02",
+      "near": 5000,
+      "far": 1200,
+      "double": true
+    },
+    {
+      "id": "quiver_tree_01",
+      "near": 6000,
+      "far": 2200,
+      "double": true
+    },
+    {
+      "id": "quiver_tree_02",
+      "near": 6000,
+      "far": 2000,
+      "double": true
+    },
+    {
+      "id": "rock_moss_set_01@1",
+      "pick": "rock01",
+      "near": 3500,
+      "far": 800,
+      "double": true,
+      "res": 1024,
+      "as": "mossrock_1"
+    },
+    {
+      "id": "rock_moss_set_01@2",
+      "pick": "rock02",
+      "near": 3500,
+      "far": 800,
+      "double": true,
+      "res": 1024,
+      "as": "mossrock_2"
+    },
+    {
+      "id": "rock_moss_set_01@4",
+      "pick": "rock04",
+      "near": 3500,
+      "far": 800,
+      "double": true,
+      "res": 1024,
+      "as": "mossrock_4"
+    },
+    {
+      "id": "ocean_buoy",
+      "near": 4000,
+      "far": 1000,
+      "bake": false,
+      "res": 512
+    },
+    {
+      "id": "dutch_ship_large_01",
+      "near": 15000,
+      "far": 4500,
+      "bake": false,
+      "res": 1024,
+      "double": true,
+      "as": "ship"
+    },
+    {
+      "id": "bronze_whale_statue",
+      "cut": 0.4,
+      "near": 3800,
+      "far": 1200,
+      "bake": false,
+      "ground": false,
+      "res": 1024,
+      "as": "whale"
+    },
+    {
+      "id": "bronze_ray_statue",
+      "cut": 0.42,
+      "near": 1800,
+      "far": 900,
+      "bake": false,
+      "ground": false,
+      "res": 1024,
+      "as": "ray"
+    },
+    {
+      "id": "marble_bust_01",
+      "near": 6000,
+      "far": 1600,
+      "ground": false,
+      "res": 512,
+      "bake": true,
+      "rebuild": true
+    },
+    {
+      "id": "horse_head",
+      "near": 6000,
+      "far": 1600,
+      "ground": false,
+      "res": 512,
+      "bake": true
+    },
+    {
+      "id": "lion_head",
+      "near": 6000,
+      "far": 1600,
+      "ground": false,
+      "res": 512,
+      "bake": true
+    },
+    {
+      "id": "horse_statue_01",
+      "near": 6000,
+      "far": 1600,
+      "ground": false,
+      "res": 512,
+      "bake": true
+    },
+    {
+      "id": "chess_set@knight",
+      "pick": "piece_knight_white_01",
+      "near": 2600,
+      "far": 900,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "chess_knight"
+    },
+    {
+      "id": "chess_set@king",
+      "pick": "piece_king_white",
+      "near": 2600,
+      "far": 900,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "chess_king"
+    },
+    {
+      "id": "rubber_duck_toy",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_rubber_duck_toy"
+    },
+    {
+      "id": "alarm_clock_01",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_alarm_clock"
+    },
+    {
+      "id": "SchoolChair_01",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_schoolchair"
+    },
+    {
+      "id": "garden_gnome",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_garden_gnome"
+    },
+    {
+      "id": "lightbulb_01",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_lightbulb"
+    },
+    {
+      "id": "korean_public_payphone_01",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_korean_public_payphone"
+    },
+    {
+      "id": "pocket_watch",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_pocket_watch"
+    },
+    {
+      "id": "carved_wooden_elephant",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_carved_wooden_elephant",
+      "rebuild": true
+    },
+    {
+      "id": "concrete_cat_statue",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_concrete_cat_statue"
+    },
+    {
+      "id": "Lantern_01",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_lantern"
+    },
+    {
+      "id": "Television_01",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_television"
+    },
+    {
+      "id": "ladder_sectioned_01",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_ladder_sectioned"
+    },
+    {
+      "id": "round_spectacles",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_round_spectacles"
+    },
+    {
+      "id": "Ukulele_01",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_ukulele"
+    },
+    {
+      "id": "gamepad",
+      "near": 2600,
+      "ground": false,
+      "res": 512,
+      "bake": false,
+      "as": "lost_gamepad"
+    },
+    {
+      "id": "voyager",
+      "src": ".tmp/models/nasa/voyager.glb",
+      "near": 8000,
+      "far": 6500,
+      "atlas": true,
+      "ground": false,
+      "res": 1024,
+      "rough": 0.42,
+      "metal": 0.35
+    },
+    {
+      "id": "cassini",
+      "src": ".tmp/models/nasa/cassini.glb",
+      "near": 8000,
+      "far": 5000,
+      "atlas": true,
+      "ground": false,
+      "res": 1024,
+      "rough": 0.42,
+      "metal": 0.35
+    },
+    {
+      "id": "lander",
+      "src": ".tmp/models/nasa/lander.glb",
+      "near": 8000,
+      "far": 4500,
+      "atlas": true,
+      "ground": false,
+      "res": 1024,
+      "rough": 0.42,
+      "metal": 0.35
+    },
+    {
+      "id": "shuttle",
+      "src": ".tmp/models/nasa/shuttle.glb",
+      "near": 10000,
+      "far": 6000,
+      "atlas": true,
+      "ground": false,
+      "res": 1024,
+      "rough": 0.42,
+      "metal": 0.35,
+      "clean": true
+    }
+  ],
+  "grow.py": [
+    {
+      "id": "redArch",
+      "kind": "arch",
+      "seed": 3,
+      "tex": "cliff_side",
+      "scale": 0.11,
+      "span": [24, 22, 5],
+      "strata": 1.9,
+      "bite": 0.42,
+      "bulge": 0.05,
+      "freq": 7,
+      "depth": 0.9,
+      "near": 9000,
+      "far": 2200,
+      "fine": 420,
+      "res": 2048,
+      "lumps": 8
+    },
+    {
+      "id": "iceArch",
+      "kind": "arch",
+      "seed": 8,
+      "tex": "marble_cliff_02",
+      "scale": 0.12,
+      "span": [24, 23, 4.2],
+      "facet": 9,
+      "chip": 0.05,
+      "bulge": 0.05,
+      "freq": 8,
+      "depth": 0.9,
+      "near": 9000,
+      "far": 2200,
+      "fine": 420,
+      "res": 1024,
+      "lumps": 6
+    },
+    {
+      "id": "lavaArch",
+      "kind": "arch",
+      "seed": 14,
+      "tex": "dark_rock_02",
+      "scale": 0.12,
+      "span": [24, 22, 4.8],
+      "crack": 13,
+      "bulge": 0.06,
+      "freq": 9,
+      "depth": 1.1,
+      "near": 9000,
+      "far": 2200,
+      "fine": 420,
+      "res": 1024,
+      "lumps": 8
+    },
+    {
+      "id": "hoodoo",
+      "kind": "spire",
+      "seed": 5,
+      "tex": "cliff_side",
+      "scale": 0.13,
+      "span": [24, 3.6],
+      "cap": true,
+      "strata": 1.5,
+      "bite": 0.5,
+      "bulge": 0.03,
+      "freq": 8,
+      "depth": 0.7,
+      "near": 5500,
+      "far": 1200,
+      "res": 1024
+    },
+    {
+      "id": "seaStack",
+      "kind": "spire",
+      "seed": 11,
+      "tex": "dark_rock_02",
+      "scale": 0.11,
+      "span": [30, 7.5],
+      "strata": 2.4,
+      "bite": 0.3,
+      "facet": 9,
+      "chip": 0.02,
+      "bulge": 0.06,
+      "freq": 7,
+      "depth": 1,
+      "near": 6000,
+      "far": 1400,
+      "res": 1024,
+      "top": "leafy_grass",
+      "cover": [1.15, 1.35]
+    },
+    {
+      "id": "giant",
+      "kind": "trunk",
+      "seed": 2,
+      "tex": "bark_brown_02",
+      "scale": 0.22,
+      "span": [46, 3.2],
+      "bulge": 0.006,
+      "freq": 30,
+      "depth": 0.55,
+      "near": 7000,
+      "far": 1700,
+      "fine": 520,
+      "coarse": 190,
+      "relax": 7,
+      "res": 2048,
+      "top": "forest_leaves_02",
+      "cover": [1.0, 1.25],
+      "patch": 0.35
+    },
+    {
+      "id": "log",
+      "kind": "log",
+      "seed": 4,
+      "tex": "bark_brown_02",
+      "scale": 0.24,
+      "span": [46, 2.6],
+      "bulge": 0.008,
+      "freq": 30,
+      "depth": 0.5,
+      "near": 6000,
+      "far": 1600,
+      "fine": 480,
+      "coarse": 170,
+      "res": 1024,
+      "top": "forest_leaves_02",
+      "cover": [0.85, 1.15],
+      "patch": 0.4
+    },
+    {
+      "id": "ring_wood",
+      "kind": "ring",
+      "seed": 1,
+      "tex": "bark_brown_02",
+      "scale": 1.7,
+      "strands": 6,
+      "twist": 4,
+      "thick": 0.15,
+      "strand": 0.4,
+      "bulge": 0.004,
+      "freq": 30,
+      "depth": 0.045,
+      "near": 6000,
+      "far": 1400,
+      "coarse": 210,
+      "relax": 3,
+      "res": 1024,
+      "top": "forest_leaves_02",
+      "topscale": 1.5,
+      "cover": [1.0, 1.3],
+      "patch": 2.5
+    },
+    {
+      "id": "ring_rock",
+      "kind": "ring",
+      "seed": 2,
+      "tex": "cliff_side",
+      "scale": 0.8,
+      "strands": 3,
+      "twist": 1,
+      "thick": 0.15,
+      "strand": 0.6,
+      "lumps": 30,
+      "bulge": 0.01,
+      "freq": 24,
+      "facet": 24,
+      "chip": 0.02,
+      "depth": 0.07,
+      "near": 6000,
+      "far": 1400,
+      "coarse": 200,
+      "relax": 2,
+      "res": 1024
+    },
+    {
+      "id": "ring_ice",
+      "kind": "ring",
+      "seed": 3,
+      "tex": "marble_cliff_02",
+      "scale": 0.8,
+      "strands": 3,
+      "twist": 2,
+      "thick": 0.15,
+      "strand": 0.55,
+      "lumps": 36,
+      "bulge": 0.01,
+      "freq": 24,
+      "facet": 30,
+      "chip": 0.03,
+      "depth": 0.06,
+      "near": 6000,
+      "far": 1400,
+      "coarse": 200,
+      "relax": 1,
+      "res": 1024
+    },
+    {
+      "id": "ring_lava",
+      "kind": "ring",
+      "seed": 4,
+      "tex": "dark_rock_02",
+      "scale": 0.8,
+      "strands": 3,
+      "twist": 1,
+      "thick": 0.15,
+      "strand": 0.6,
+      "lumps": 26,
+      "crack": 34,
+      "bulge": 0.012,
+      "freq": 22,
+      "depth": 0.07,
+      "near": 6000,
+      "far": 1400,
+      "coarse": 200,
+      "relax": 2,
+      "res": 1024
+    },
+    {
+      "id": "ring_cable",
+      "kind": "ring",
+      "seed": 5,
+      "tex": "metal_plate_02",
+      "scale": 0.9,
+      "strands": 7,
+      "twist": 9,
+      "thick": 0.13,
+      "strand": 0.36,
+      "bulge": 0.0005,
+      "freq": 10,
+      "depth": 0.012,
+      "near": 6000,
+      "far": 1400,
+      "coarse": 260,
+      "relax": 1,
+      "res": 1024,
+      "rough": 0.4,
+      "metal": 0.6
+    },
+    {
+      "id": "ring_cloud",
+      "kind": "ring",
+      "seed": 6,
+      "tex": "snow_02",
+      "scale": 0.5,
+      "strands": 2,
+      "twist": 1,
+      "thick": 0.15,
+      "strand": 0.6,
+      "lumps": 44,
+      "bulge": 0.018,
+      "freq": 26,
+      "depth": 0.03,
+      "near": 5000,
+      "far": 1400,
+      "coarse": 170,
+      "relax": 4,
+      "res": 512
+    },
+    {
+      "id": "ember",
+      "kind": "blob",
+      "seed": 9,
+      "tex": "dark_rock_02",
+      "scale": 0.45,
+      "span": 1.0,
+      "crack": 7,
+      "bulge": 0.05,
+      "freq": 6,
+      "depth": 0.12,
+      "near": 3500,
+      "far": 900,
+      "coarse": 90,
+      "relax": 5,
+      "res": 1024,
+      "normalise": true
+    }
+  ],
+  "tree.py": [
+    {
+      "id": "island_tree_01",
+      "as": "oak",
+      "leaf": "leaves",
+      "wood": "island_tree_01$|branches",
+      "twig": "branches",
+      "near": 3600,
+      "far": 700,
+      "prune": 0.06,
+      "cards": 300,
+      "size": 0.13,
+      "stem": "island_tree_01$",
+      "limbs": "branches"
+    },
+    {
+      "id": "island_tree_02",
+      "as": "spread",
+      "leaf": "leaves",
+      "wood": "island_tree_02$|branches",
+      "twig": "branches",
+      "near": 3600,
+      "far": 700,
+      "prune": 0.06,
+      "cards": 300,
+      "size": 0.15,
+      "stem": "island_tree_02$",
+      "limbs": "branches"
+    },
+    {
+      "id": "tree_small_02",
+      "as": "ash",
+      "leaf": "leaves",
+      "wood": "trunk|branches",
+      "twig": "$^",
+      "near": 3200,
+      "far": 600,
+      "prune": 0.06,
+      "cards": 300,
+      "size": 0.12,
+      "stem": "trunk",
+      "limbs": "branches"
+    },
+    {
+      "id": "fir_sapling",
+      "as": "fir",
+      "pick": "_a$",
+      "leaf": "twigs",
+      "wood": "branches",
+      "near": 1800,
+      "far": 400,
+      "cards": 230,
+      "size": 0.13,
+      "fir": true,
+      "farcards": 0.5,
+      "wide": 0.27,
+      "rows": 21
+    }
+  ],
+  "plant.py": [
+    {
+      "id": "grass_medium_02",
+      "as": "grass",
+      "pick": "_e$",
+      "near": 700
+    },
+    {
+      "id": "flower_gazania",
+      "as": "gazania",
+      "pick": "_h_",
+      "near": 1300
+    },
+    {
+      "id": "periwinkle_plant",
+      "as": "periwinkle",
+      "pick": "_01_",
+      "near": 1500
+    },
+    {
+      "id": "fern_02",
+      "as": "fern",
+      "pick": "_b$",
+      "near": 2400
+    }
+  ],
+  "cloud.py": [
+    {
+      "id": "cloud1",
+      "kind": "heap",
+      "seed": 1,
+      "src": "-",
+      "out": ".tmp/models/cloud1.png"
+    },
+    {
+      "id": "cloud2",
+      "kind": "heap",
+      "seed": 2,
+      "src": "-",
+      "out": ".tmp/models/cloud2.png"
+    },
+    {
+      "id": "cloud3",
+      "kind": "bank",
+      "seed": 3,
+      "src": "-",
+      "out": ".tmp/models/cloud3.png"
+    },
+    {
+      "id": "cloud4",
+      "kind": "bank",
+      "seed": 4,
+      "src": "-",
+      "out": ".tmp/models/cloud4.png"
+    },
+    {
+      "id": "cloud5",
+      "kind": "tower",
+      "seed": 5,
+      "src": "-",
+      "out": ".tmp/models/cloud5.png"
+    },
+    {
+      "id": "cloud6",
+      "kind": "tower",
+      "seed": 6,
+      "src": "-",
+      "out": ".tmp/models/cloud6.png"
+    }
+  ]
+}

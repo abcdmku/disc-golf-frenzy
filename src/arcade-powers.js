@@ -1,81 +1,97 @@
-// Parts that clip onto any disc. Warp Cores unlock them, upgrade them and
-// open more slots. Active ones get a button in flight. The rest just work.
+// Powers any disc can carry. Gems unlock them, upgrade them and open more
+// slots. Active ones get a button in flight. The rest just work.
 export const POWERS = [
   {
     id: 'warp',
+    icon: 'Orbit',
     name: 'Warp Drive',
     rarity: 'Signature',
     active: true,
-    prices: [4, 7, 12, 18, 26, 36, 50, 70],
-    description: 'Spend a core in flight to open a wormhole.',
+    prices: [5, 15, 30, 60, 100, 160, 240, 350],
+    description: 'Spend a gem in flight to open a wormhole.',
     color: '#a04dff',
   },
   {
     id: 'rockets',
-    name: 'Rocket Pods',
+    icon: 'Flame',
+    name: 'Afterburn',
     rarity: 'Rare',
     active: true,
-    prices: [8, 16, 30],
-    description: 'Two pods that burn hard for two seconds.',
+    prices: [25, 50, 100],
+    description: 'Burn hard for two seconds.',
     levels: ['1 burn a run', '2 burns a run', '3 burns a run'],
     color: '#ff5a3c',
   },
   {
     id: 'charge',
-    name: 'Boom Charge',
+    icon: 'Waves',
+    name: 'Shockwave',
     rarity: 'Uncommon',
     active: true,
-    prices: [5, 11, 24],
-    description: 'Sets off a blast that kicks you back into the sky.',
+    prices: [15, 35, 70],
+    description: 'A blast that kicks you back into the sky.',
     levels: ['1 blast a run', '2 blasts a run', '3 blasts a run'],
     color: '#ffb02e',
   },
   {
     id: 'wings',
-    name: 'Glider Wings',
+    icon: 'Feather',
+    name: 'Featherweight',
     rarity: 'Common',
-    prices: [3, 8, 18],
-    description: 'Fold out to fall slower and carry farther.',
+    prices: [10, 25, 50],
+    description: 'Fall slower and carry farther.',
     levels: ['12% slower fall', '24% slower fall', '36% slower fall'],
     color: '#4de3ff',
   },
   {
     id: 'spring',
+    icon: 'ChevronsUp',
     name: 'Second Wind',
     rarity: 'Epic',
-    prices: [14, 24, 40],
+    prices: [40, 80, 140],
     description: 'Springs you back up when you would have stopped.',
     levels: ['1 rescue a run', '1 big rescue', '2 big rescues'],
     color: '#5dffa6',
   },
   {
     id: 'wingmen',
+    icon: 'CircleDot',
     name: 'Wingmen',
     rarity: 'Rare',
-    prices: [8, 16, 30],
-    description: 'Two mini discs fly beside you and widen your reach.',
+    prices: [25, 50, 100],
+    description: 'Two small discs fly beside you and widen your reach.',
     levels: ['Small reach', 'Medium reach', 'Huge reach'],
     color: '#ff86d3',
   },
   {
     id: 'gyro',
-    name: 'Gyro Ring',
+    icon: 'RefreshCw',
+    name: 'Steady Spin',
     rarity: 'Uncommon',
-    prices: [5, 11, 24],
+    prices: [15, 35, 70],
     description: 'Keeps your chain alive when you miss a hoop.',
     levels: ['1 save a run', '2 saves a run', '3 saves a run'],
     color: '#7f9bff',
   },
   {
     id: 'lucky',
-    name: 'Payday Star',
+    icon: 'Coins',
+    name: 'Payday',
     rarity: 'Legendary',
-    prices: [22, 34, 55],
+    prices: [60, 120, 200],
     description: 'Every run pays extra coins.',
     levels: ['+20% coins', '+35% coins', '+50% coins'],
     color: '#ffe14a',
   },
 ]
-// Cost in cores of the second and third attachment slot.
-export const SLOT_PRICES = [8, 35]
+// Cost in gems of the second and third attachment slot.
+export const SLOT_PRICES = [30, 90]
 export const powerById = (id) => POWERS.find((p) => p.id === id)
+
+// What the Roblox version will sell. This test build adds them for free.
+export const GEM_PACKS = [
+  { gems: 50, robux: 49 },
+  { gems: 160, robux: 129 },
+  { gems: 450, robux: 299 },
+  { gems: 1200, robux: 699 },
+]

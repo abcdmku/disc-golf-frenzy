@@ -1,9 +1,9 @@
 // Browser half of tools/look.mjs. Never part of the game bundle.
 import * as T from 'three'
-import { createStage, finish, loadParts } from '../src/arcade-look.js'
+import { createStage } from '../src/arcade-look.js'
 import { createRun, stepRun } from '../src/arcade-physics.js'
+import { SPAN, landAt, metresAt } from '../src/arcade-journey.js'
 import { populate } from '../src/arcade-layout.js'
-import { stats } from '../src/discs.js'
 import { fresh } from '../src/save.js'
 
 const save = fresh()
@@ -13,11 +13,10 @@ function prepare(shot) {
   const levels = { launch: 0, bounce: 0, boost: 0, magnet: 0, ...shot.levels }
   const run = createRun({
     seed: shot.seed ?? 7,
-    disc: stats(save),
     ride: shot.skin,
     levels,
     powers: shot.powers,
-    cores: 9,
+    gems: 9,
   })
   const z = shot.z ?? 0
   const ready = shot.ready || shot.phase === 'charging' || (!z && !shot.phase)
@@ -32,7 +31,9 @@ function prepare(shot) {
       vz: speed,
       time: 1 + z / speed,
     })
-    run.distance = z
+    run.depth = shot.depth ?? (z * run.rate) / SPAN
+    run.warpDepth = run.depth - (z * run.rate) / SPAN
+    run.distance = metresAt(run.depth)
     run.combo = shot.hoops ?? 0
     populate(run)
     if (shot.gate != null)
@@ -59,7 +60,8 @@ function prepare(shot) {
     angle: shot.angle ?? 21,
     aim: shot.aim ?? 0,
     power: shot.power ?? 1,
-    skin: shot.skin ?? 'stock',
+    skin: shot.skin ?? 'basic',
+    flair: { trail: shot.trail ?? 'ribbon', aura: shot.aura ?? 'none', impact: shot.impact ?? 'spark' },
     phase: shot.phase ?? (ready ? 'ready' : 'flight'),
     clock: shot.clock ?? 2.3,
     draw: shot.draw ?? 0,
@@ -78,15 +80,23 @@ export const look = (factories, createArcadeRenderer) => async (shot) => {
     const renderer = createArcadeRenderer(canvas, settings)
     if (shot.cam) frame.shot = { from: shot.cam, at: shot.at ?? [0, 0, -10], fov: shot.fov ?? 45 }
     // Let damped cameras settle and models stream in, then draw the real frame.
-    for (let i = 0; i < 40; i++) {
+    const land = landAt(frame.run.depth)
+    const here = () => [land, land + 1].every(renderer.info().settled)
+    for (let i = 0; i < 500 && (i < 40 || !here()); i++) {
       renderer.draw(frame)
-      if (i % 10 === 0) await pause(120)
+      await pause(i % 10 ? 4 : 60)
+    }
+    // Hoops arrive on their own, just after the scenery.
+    for (let i = 0; i < 60; i++) {
+      renderer.draw(frame)
+      if (i % 4 === 0) await pause(30)
     }
     const start = performance.now()
     for (let i = 0; i < 20; i++) renderer.draw(frame)
     const gl = canvas.getContext('webgl2')
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
-    return { ms: +((performance.now() - start) / 20).toFixed(2), ...renderer.info() }
+    const { calls, triangles } = renderer.info()
+    return { ms: +((performance.now() - start) / 20).toFixed(2), calls, triangles }
   }
   const context = canvas.getContext('webgl2', { alpha: false })
   const stage = createStage(canvas, context, settings)
@@ -98,20 +108,20 @@ export const look = (factories, createArcadeRenderer) => async (shot) => {
   stage.scene.background.set(shot.background ?? 0x9fd8ee)
   const names = (shot.show ?? '').split(',').filter(Boolean)
   const gap = shot.gap ?? 5
-  if (['gadgets', 'loot'].includes(shot.bench)) {
+  if (shot.bench === 'props') {
     frame.run.objects = frame.objects = names.map((type, i) => ({
       id: i * 7 + 1,
       type,
       x: (i - (names.length - 1) / 2) * gap,
       y: type === 'trampoline' ? 1.2 : type === 'bomb' ? 2.1 : 4,
       z: 6,
-      r: shot.r ?? { hoop: 4, coin: 1, core: 2, trampoline: 2.9, bomb: 2.5 }[type] ?? 2.3,
+      r: shot.r ?? { hoop: 4, coin: 1, gem: 2, trampoline: 2.9, bomb: 2.5 }[type] ?? 2.3,
       row: 1,
       hit: false,
     }))
     frame.phase = 'flight'
   }
-  if (!['land', 'sky', 'track'].includes(shot.bench)) {
+  {
     const floor = new T.Mesh(
       new T.PlaneGeometry(200, 200).rotateX(-Math.PI / 2),
       new T.MeshStandardMaterial({ color: shot.floor ?? 0x2f8f93, roughness: 0.8 }),
@@ -121,28 +131,11 @@ export const look = (factories, createArcadeRenderer) => async (shot) => {
     stage.scene.add(floor)
   }
   const layers = []
-  if (shot.bench === 'glb') {
-    const models = await loadParts(shot.glb)
-    const wanted = names.length ? names : Object.keys(models)
-    wanted.forEach((name, i) => {
-      const group = new T.Group()
-      for (const part of models[name]) {
-        const mesh = new T.Mesh(part.geometry, finish(part.finish))
-        mesh.castShadow = mesh.receiveShadow = !['glow', 'glass'].includes(part.finish)
-        group.add(mesh)
-      }
-      group.scale.setScalar(shot.r ?? 1)
-      group.position.set((i - (wanted.length - 1) / 2) * gap, shot.lift ?? 1.3, 0)
-      stage.scene.add(group)
-    })
-  } else layers.push(...shot.bench.split('+').map((name) => factories[name](stage.scene, settings)))
+  const sunlight = new T.Vector3(-0.6, 0.8, 0.5).normalize()
+  layers.push(...shot.bench.split('+').map((name) => factories[name](stage.scene, settings)))
   const camera = new T.PerspectiveCamera(shot.fov ?? 35, w / h, 0.1, 800)
   const target = new T.Vector3(
-    ...(shot.at ?? [
-      0,
-      shot.bench === 'gadgets' || shot.bench === 'loot' ? 3 : 1.5,
-      shot.bench === 'gadgets' || shot.bench === 'loot' ? -6 : 0,
-    ]),
+    ...(shot.at ?? [0, shot.bench === 'props' ? 3 : 1.5, shot.bench === 'props' ? -6 : 0]),
   )
   const yaw = ((shot.yaw ?? 20) * Math.PI) / 180,
     pitch = ((shot.pitch ?? 14) * Math.PI) / 180,
@@ -158,7 +151,7 @@ export const look = (factories, createArcadeRenderer) => async (shot) => {
   if (frame.disc) frame.disc.position.set(0, 2, 0)
   for (let i = 0; i < 20; i++) {
     for (const layer of layers) layer.update(frame)
-    stage.light(0)
+    stage.light(0, sunlight, new T.Color(0xfff1d8), 3)
     stage.render(camera)
     if (i % 5 === 0) await pause(100)
   }

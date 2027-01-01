@@ -60,7 +60,7 @@ test('gates remain steerable, split routes stay clear and pickups do not overlap
       }
       for (let i = 0; i < objects.length; i++) {
         const a = objects[i]
-        seen.add(a.type)
+        if (a.type !== 'gem') seen.add(a.type)
         assert(Math.abs(a.x) <= 13 && a.y > 0 && a.y < 35)
         if (a.type === 'hoop') {
           assert(a.y > radius(a))
@@ -75,10 +75,7 @@ test('gates remain steerable, split routes stay clear and pickups do not overlap
       }
     }
   }
-  assert.deepEqual(
-    seen,
-    new Set(['hoop', 'coin', 'trampoline', 'bomb', 'rocket', 'box', 'magnet', 'core', 'balloon']),
-  )
+  assert.deepEqual(seen, new Set(['hoop', 'coin', 'trampoline', 'bomb', 'rocket']))
 })
 
 test('each gap holds one toy, apart from the opening runway that catches every launch', () => {
@@ -91,7 +88,23 @@ test('each gap holds one toy, apart from the opening runway that catches every l
     for (const [row, toys] of rows) {
       if (row === 2 || row === 3) assert(toys.every((o) => o.type === 'trampoline' && Math.abs(o.x) < 1))
       else assert.equal(toys.length, 1)
-      assert.equal(row % 4 === 0, toys[0].type === 'core')
     }
   }
+})
+
+test('gems are extremely rare, never in the opening and never beyond reach', () => {
+  let gems = 0,
+    rows = 0
+  for (let seed = 0; seed < 400; seed++) {
+    const seen = new Map()
+    const run = { seed, z: 0 }
+    for (run.z = 0; run.z < 3600; run.z += 100) for (const o of populate(run)) seen.set(o.id, o)
+    rows += new Set([...seen.values()].map((o) => o.row)).size
+    for (const o of seen.values()) {
+      if (o.type !== 'gem') continue
+      gems++
+      assert(o.row > 5 && Math.abs(o.x) <= 9 && o.y < 12)
+    }
+  }
+  assert(gems > 0 && gems / rows < 0.0035, `${gems} gems in ${rows} rows`)
 })
