@@ -20,12 +20,24 @@ export class ShadePass extends Pass {
       range: { value: new T.Vector2(0.1, 1000) },
       lens: { value: new T.Vector2(1, 1) },
       pixel: { value: new T.Vector2() },
+      forest: { value: new T.Vector3() },
+      viewToWorld: { value: new T.Matrix4() },
     }
     this.target = new T.WebGLRenderTarget(1, 1, { depthBuffer: false, type: T.HalfFloatType })
     this.find = new T.ShaderMaterial({
       uniforms,
       vertexShader,
-      fragmentShader: `${shared} uniform vec2 pixel;
+      fragmentShader: `${shared} uniform vec2 pixel; uniform vec3 forest; uniform mat4 viewToWorld;
+        float leaf(vec2 p) {
+          p = fract(p * vec2(.1631, .1523));
+          p += dot(p, p + 33.33);
+          return fract(p.x * p.y);
+        }
+        float grove(vec2 p) {
+          vec2 g = floor(p), f = smoothstep(0., 1., fract(p));
+          return mix(mix(leaf(g), leaf(g+vec2(1.,0.)), f.x),
+                     mix(leaf(g+vec2(0.,1.)), leaf(g+1.), f.x), f.y);
+        }
         void main() {
           float z = away(at); if (z > 170.) { gl_FragColor = vec4(1., z, 0., 1.); return; }
           vec3 p = spot(at, z);
@@ -43,7 +55,17 @@ export class ShadePass extends Pass {
             sum += max(0., dot(v, n) / sqrt(s + .0001) - .12) * smoothstep(reach * reach * 1.4, 0., s);
           }
           float shade = clamp(1. - sum / 12. * 2.1, 0., 1.);
-          gl_FragColor = vec4(mix(shade, 1., smoothstep(90., 170., z)), z, 0., 1.);
+          float shadow = 0.;
+          if (forest.z > 0.) {
+            // Project overhead branches down the sun vector onto the deck,
+            // trunks and forest floor. The pattern stays put as we fly.
+            vec3 world = (viewToWorld * vec4(p.xy, -z, 1.)).xyz;
+            vec2 q = (world.xz - world.y * forest.xy) * .108;
+            float gaps = .56*grove(q) + .3*grove(q*3.2) + .14*grove(q*11.4);
+            shadow = smoothstep(.39, .63, gaps) * forest.z * (1.-smoothstep(17., 30., world.y));
+            shadow *= smoothstep(4.,10.,z) * (1.-smoothstep(48.,135.,z));
+          }
+          gl_FragColor = vec4(mix(shade, 1., smoothstep(90., 170., z)), z, shadow, 1.);
         }`,
     })
     this.apply = new T.ShaderMaterial({
@@ -51,17 +73,24 @@ export class ShadePass extends Pass {
       vertexShader,
       fragmentShader: `${shared} uniform sampler2D picture, shade; uniform vec2 pixel;
         void main() {
-          vec4 c = texture2D(picture, at); float z = away(at), sum = 0., all = 0.;
+          vec4 c = texture2D(picture, at); float z = away(at), sum = 0., all = 0., leaves = 0.;
           for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) {
-            vec2 s = texture2D(shade, at + (vec2(x, y) + .5) * pixel).rg; float w = exp(-abs(s.g - z) / (.04 * z + .05));
-            sum += s.r * w; all += w; }
+            vec3 s = texture2D(shade, at + (vec2(x, y) + .5) * pixel).rgb; float w = exp(-abs(s.g - z) / (.04 * z + .05));
+            sum += s.r * w; leaves += s.b * w; all += w; }
           float k = all > .01 ? sum / all : 1.;
           // Creases keep a little of their own colour instead of going grey.
           c.rgb *= mix(vec3(.16, .13, .2) + .25 * c.rgb / max(.2, max(c.r, max(c.g, c.b))), vec3(1.), k);
+          // Leave luminous hoops and trails lit through the shade.
+          float matte = 1. - smoothstep(.65, 1.25, max(c.r, max(c.g,c.b)));
+          c.rgb *= 1. - vec3(.64,.48,.21) * matte * leaves / max(.01, all);
           gl_FragColor = c;
         }`,
     })
     this.quad = new FullScreenQuad()
+  }
+  canopy(direction, strength) {
+    const y = Math.max(0.1, direction.y)
+    this.find.uniforms.forest.value.set(direction.x / y, direction.z / y, strength)
   }
   setSize(w, h) {
     const a = Math.max(1, Math.round(w / 2)),
@@ -72,6 +101,7 @@ export class ShadePass extends Pass {
   render(gpu, write, read) {
     const { find, apply, camera, quad } = this
     find.uniforms.depth.value = read.depthTexture
+    find.uniforms.viewToWorld.value.copy(camera.matrixWorld)
     find.uniforms.range.value.set(camera.near, camera.far)
     const tall = Math.tan((camera.fov * Math.PI) / 360)
     find.uniforms.lens.value.set(tall * camera.aspect, tall)

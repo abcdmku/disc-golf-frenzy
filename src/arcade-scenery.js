@@ -8,6 +8,7 @@ import { groundAt } from './arcade-world.js'
 const { sin, cos, PI, floor, abs, max, min, hypot, ceil } = Math
 const TAU = PI * 2
 const CHUNK = 24
+const GROVE_SWING = 0.75
 // Repeatable randomness from a place on the track.
 const dice = (a, b, c) => {
   let n = Math.imul(a + 7, 374761393) ^ Math.imul(b + 13, 668265263) ^ Math.imul(c + 29, 1103515245)
@@ -15,13 +16,13 @@ const dice = (a, b, c) => {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296
 }
 
-// Each forest giant gets a double layer of foliage on its own trunk. The log
-// also uses two shorter copies of the same trunk for its supports.
+// Each forest giant gets a double layer of foliage on its own trunk.
+// A fallen log is caught between two of them.
 const giant = {
   model: 'giant',
   dress: 'mossy',
   band: [6, 0],
-  x: [27, 72],
+  x: [26, 53],
   s: [1.1, 1.34],
   tall: [1.2, 1.5],
 }
@@ -30,7 +31,7 @@ const crowns = ['ash', 'oak'].map((model) => ({
   dress: 'mossy',
   leaf: 'leaf',
   only: true,
-  tint: [0xa9d98a, 0xffffc0],
+  tint: [0x689990, 0xe6da90],
   band: giant.band,
 }))
 const log = { model: 'log', dress: 'mossy', over: 18, s: [1.04, 1.13], lift: 32.5 }
@@ -43,43 +44,55 @@ const log = { model: 'log', dress: 'mossy', over: 18, s: [1.04, 1.13], lift: 32.
 // `over` pieces span the road, one every few chunks. `site` occurs once in a land.
 // `band` reserves a slot every [period, offset] chunks on one side and a
 // second slot half a period later on the other. Never bunch up big silhouettes.
+// A grove follows an irregular line of trees along one bank. At its thickest
+// the trunks stand close to the road and the opposite hillside opens up.
 export const PLACES = [
   [
     {
       model: 'oak',
       dress: 'mossy',
       leaf: 'leaf',
-      n: 1.2,
-      x: [24, 105],
-      s: [13, 23],
-      tint: [0xb9cf86, 0xfff6c0],
+      n: 1.1,
+      grove: true,
+      near: 46,
+      sink: 0.028,
+      x: [26, 94],
+      s: [15, 27],
+      tint: [0x7e9887, 0xf8d98e],
     },
     {
       model: 'ash',
       dress: 'mossy',
       leaf: 'leaf',
-      n: 1.3,
-      x: [22, 110],
-      s: [12, 20],
-      tint: [0x9cc98a, 0xf2ffb0],
+      n: 1.15,
+      grove: true,
+      near: 46,
+      sink: 0.03,
+      x: [24, 76],
+      s: [12, 19],
+      tint: [0x719da5, 0xe4d2a9],
     },
     {
       model: 'spread',
       dress: 'mossy',
       leaf: 'blossom',
-      n: 0.5,
-      x: [22, 60],
-      s: [10, 15],
-      tint: [0xffd0dc, 0xffffff],
+      n: 0.36,
+      grove: true,
+      sink: 0.025,
+      x: [23, 41],
+      s: [10, 16],
+      tint: [0xa5aec8, 0xfcebdc],
     },
     {
       model: 'fir',
       dress: 'mossy',
       leaf: 'needle',
-      n: 0.9,
-      x: [44, 130],
-      s: [17, 30],
-      tint: [0xa9cfae, 0xf0ffd6],
+      n: 0.96,
+      x: [48, 128],
+      s: [22, 41],
+      sink: 0.025,
+      tall: [0.77, 1.04],
+      tint: [0x719495, 0xc6d4bb],
     },
     {
       model: 'grass',
@@ -87,9 +100,10 @@ export const PLACES = [
       leaf: 'blade',
       near: 20,
       far: 100,
-      n: 33,
+      n: 26,
       x: [14.4, 34],
       s: [1.5, 3],
+      tint: [0x99aa8d, 0xffefbc],
     },
     {
       model: 'gazania',
@@ -97,9 +111,10 @@ export const PLACES = [
       leaf: 'flower',
       near: 34,
       far: 140,
-      n: 6,
-      x: [15, 28],
-      s: [1.3, 2.4],
+      n: 5,
+      grove: true,
+      x: [15, 25],
+      s: [1.5, 2.9],
     },
     {
       model: 'periwinkle',
@@ -107,9 +122,10 @@ export const PLACES = [
       leaf: 'flower',
       near: 34,
       far: 140,
-      n: 6,
+      n: 5,
+      grove: true,
       x: [15, 28],
-      s: [1.4, 2.6],
+      s: [1.5, 3],
     },
     {
       model: 'fern',
@@ -135,28 +151,36 @@ export const PLACES = [
       model: 'oak',
       dress: 'mossy',
       leaf: 'deepleaf',
-      n: 0.9,
-      x: [21, 60],
-      s: [14, 24],
-      tint: [0xa9c98a, 0xf4ffc0],
+      n: 1.05,
+      grove: true,
+      near: 46,
+      sink: 0.028,
+      x: [23, 71],
+      s: [16, 29],
+      tint: [0x71968c, 0xe3cd84],
     },
     {
       model: 'spread',
       dress: 'mossy',
       leaf: 'deepleaf',
-      n: 0.8,
-      x: [20, 50],
-      s: [11, 18],
-      tint: [0x9fc48a, 0xeaffb8],
+      n: 0.85,
+      grove: true,
+      near: 46,
+      sink: 0.025,
+      x: [21, 46],
+      s: [11, 21],
+      tint: [0x739d89, 0xeed795],
     },
     {
       model: 'fir',
       dress: 'mossy',
       leaf: 'needle',
       n: 1,
-      x: [38, 93],
-      s: [26, 44],
-      tint: [0x9cc4a2, 0xe6ffd0],
+      x: [32, 79],
+      s: [30, 48],
+      sink: 0.025,
+      tall: [0.85, 1.15],
+      tint: [0x598e89, 0xabbeaa],
     },
     {
       model: 'fern',
@@ -164,7 +188,8 @@ export const PLACES = [
       leaf: 'deepleaf',
       near: 36,
       far: 120,
-      n: 7,
+      n: 6,
+      grove: true,
       x: [15.2, 30],
       s: [2, 4],
     },
@@ -223,12 +248,13 @@ export const PLACES = [
       face: true,
       sink: 0.08,
     },
-    { model: 'hoodoo', dress: 'red', n: 0.26, x: [28, 65], s: [0.8, 1.45] },
-    { model: 'namaqualand_boulder_02', dress: 'red', n: 0.4, x: [18.5, 30], s: [5, 10], sink: 0.06 },
-    { model: 'namaqualand_boulder_04', dress: 'red', n: 0.6, x: [17.5, 44], s: [2, 7], sink: 0.15 },
-    { model: 'namaqualand_boulder_06', dress: 'red', n: 0.6, x: [17.5, 44], s: [2, 7], sink: 0.15 },
-    { model: 'quiver_tree_02', dress: 'plain', n: 0.5, x: [18.5, 36], s: [5, 9] },
-    { model: 'quiver_tree_01', dress: 'plain', n: 0.35, x: [20, 44], s: [8, 13] },
+    { model: 'hoodoo', dress: 'red', band: [10, 4], x: [34, 51], s: [1.1, 1.55], sink: 1.3 },
+    { model: 'hoodoo', dress: 'red', band: [10, 5], x: [27, 35], s: [0.53, 0.96], sink: 0.8 },
+    { model: 'namaqualand_boulder_02', dress: 'red', n: 0.4, x: [18.5, 30], s: [5, 10], sink: 0.12 },
+    { model: 'namaqualand_boulder_04', dress: 'red', n: 0.6, x: [17.5, 40], s: [2, 7], sink: 0.2 },
+    { model: 'namaqualand_boulder_06', dress: 'red', n: 0.6, x: [17.5, 40], s: [2, 7], sink: 0.2 },
+    { model: 'quiver_tree_02', dress: 'plain', n: 0.5, x: [18.5, 36], s: [5, 9], sink: 0.08 },
+    { model: 'quiver_tree_01', dress: 'plain', n: 0.35, x: [20, 44], s: [8, 13], sink: 0.08 },
     { model: 'redArch', dress: 'red', over: 21, s: [1.65, 1.75], tall: [1.13, 1.2] },
   ],
   [
@@ -255,19 +281,20 @@ export const PLACES = [
     {
       model: 'namaqualand_boulder_03',
       dress: 'ice',
-      n: 0.8,
-      x: [20, 52],
-      s: [4, 13],
-      sink: 0.15,
-      tall: [1, 2.6],
+      band: [8, 1],
+      x: [32, 44],
+      s: [12, 16],
+      sink: 0.27,
+      tall: [1.9, 2.7],
     },
     {
       model: 'namaqualand_boulder_04',
       dress: 'ice',
-      n: 0.8,
+      n: 0.65,
+      grove: true,
       x: [18, 48],
       s: [3, 9],
-      sink: 0.15,
+      sink: 0.23,
       tall: [1, 2],
     },
     { model: 'boulder_01', dress: 'ice', n: 0.5, x: [18, 40], s: [3, 9], sink: 0.1, tall: [1, 1.8] },
@@ -425,6 +452,43 @@ function fragment(index, site, along, x, y, size, dress = 'moon') {
   }
 }
 
+// Stamp contact shade into a single ground map when the scenery changes.
+// One pixel per metre keeps it fixed to the roots even between chunks.
+function contactMap() {
+  const width = 128,
+    height = 192
+  const pixels = new Uint8Array(width * height)
+  const map = new T.DataTexture(pixels, width, height, T.RedFormat)
+  map.magFilter = map.minFilter = T.LinearFilter
+  map.needsUpdate = true
+  const rect = new T.Vector4(width / 2, 0, 1 / width, 1 / height)
+  return {
+    uniforms: { shadeMap: { value: map }, shadeRect: { value: rect } },
+    begin(edge) {
+      rect.y = 32 + edge
+      pixels.fill(0)
+      map.needsUpdate = true
+    },
+    add(x, z, radius) {
+      const cx = x + rect.x - 0.5,
+        cz = z + rect.y - 0.5
+      if (cz > height + radius || cx < -radius || cx > width + radius) return
+      const inv = 1 / (radius * radius)
+      const right = min(width - 1, floor(cx + radius)),
+        bottom = min(height - 1, floor(cz + radius))
+      for (let j = max(0, ceil(cz - radius)); j <= bottom; j++) {
+        const v = 1 - (j - cz) ** 2 * inv
+        for (let i = max(0, ceil(cx - radius)); i <= right; i++) {
+          const a = v - (i - cx) ** 2 * inv
+          const k = j * width + i
+          if (a > 0) pixels[k] = max(pixels[k], 255 * a * a)
+        }
+      }
+    },
+    dispose: () => map.dispose(),
+  }
+}
+
 export function createScenery(root, settings, stage) {
   const low = settings.quality === 'low'
   // Broad cliffs and large asteroids remain in the scene until their trailing
@@ -434,6 +498,7 @@ export function createScenery(root, settings, stage) {
   const behind = 5
   const ahead = ceil(reach / CHUNK)
   const pools = new Map()
+  const contact = contactMap()
   const abort = new AbortController()
   const pose = new T.Object3D()
   const tint = new T.Color(),
@@ -448,10 +513,12 @@ export function createScenery(root, settings, stage) {
       const chunks = ceil(min(reach, r.far ?? reach) / CHUNK) + behind + 2
       r.key = [r.model, r.dress, r.leaf, r.only && 'crown'].filter(Boolean).join(':')
       const spacing = r.over || (r.band && r.band[0] / 2)
-      const count = r.site ? 1 : spacing ? ceil(chunks / spacing) : ceil(r.n) * 2 * chunks
+      const peak = r.grove ? r.n * (1 + GROVE_SWING) : r.n
+      const count = r.site ? 1 : spacing ? ceil(chunks / spacing) : ceil(peak) * 2 * chunks
       room[r.key] = (room[r.key] ?? 0) + count
     }
   room[giant.key] += room[log.key] * 2
+  for (const r of crowns) room[r.key] += room[log.key] * 2
   // Two meshes per part: copies close enough to throw a visible shadow, and
   // everything else, which scanned models draw with a smaller mesh. Only the
   // first joins the shadow pass.
@@ -553,7 +620,7 @@ export function createScenery(root, settings, stage) {
     const yaw = rule === log ? 0.48 * (roll(5) - 0.5) : 0
     const tilt = rule === log ? (roll(6) < 0.5 ? 1 : -1) * (0.075 + 0.04 * roll(7)) : 0
     // The scanned log is centred at its axis, 46.8 m tip to tip. Use a
-    // pair of 45.6 m trees cut to fit under the actual ends on each bank.
+    // pair of living trees at the actual ends on each bank.
     if (rule === log) {
       const trunks = pools.get(giant.key)
       if (!trunks) return
@@ -562,11 +629,14 @@ export function createScenery(root, settings, stage) {
         const x = length * cos(tilt) * cos(yaw)
         const along = z + length * cos(tilt) * sin(yaw)
         const y = soil(x, along, 1) - 0.6
-        const width = (0.4 + 0.09 * roll(side + 9)) * s
+        const width = (0.49 + 0.08 * roll(side + 9)) * s
+        const height = (1.09 + side * 0.095) * 46.8 * s
+        contact.add(x, along, 7)
         pose.position.set(x, y, -along)
         pose.rotation.set(0, 0, 0)
-        pose.scale.set(width, (log.lift + length * sin(tilt) + 0.6 - y) / 45.6, width)
+        pose.scale.set(width, height / 45.6, width)
         place(trunks.meshes, giant, roll(side + 3))
+        canopy(x, y, along, height, side * 0.52, roll(side + 3))
       }
     }
     pose.position.set((rule.shift ?? 0) * s, rule.lift ?? 0, -z)
@@ -576,7 +646,7 @@ export function createScenery(root, settings, stage) {
     place(pool.meshes, rule, roll(3))
   }
 
-  function stand(r, pool, at, side, z, q) {
+  function stand(r, pool, at, side, z, q, bank = 0) {
     const s = r.s[0] + (r.s[1] - r.s[0]) * q(3)
     const yaw = r.face ? -side * (PI / 2 - (r.band ? 0.12 + 0.25 * q(6) : 0.1 + 0.7 * q(6))) : q(6) * TAU
     const size = pool.extents
@@ -586,13 +656,19 @@ export function createScenery(root, settings, stage) {
         ? pool.radius
         : pool.footprint
     if (-z > edge + 18 + width * s && !r.face && !r.band) return
-    const x = side * max(15.5 + width * s, r.x[0] + (r.x[1] - r.x[0]) * q(1) ** 1.35)
+    const across = q(1) ** 1.35
+    const drift = r.grove ? across * (1 - 0.46 * abs(bank)) + 0.46 * max(0, -bank) : across
+    const x = side * max(15.5 + width * s, r.x[0] + (r.x[1] - r.x[0]) * drift)
     let y = Array.isArray(r.y) ? r.y[0] + (r.y[1] - r.y[0]) * q(4) : soil(x, z, at) + (r.y ?? 0)
     if (r.face && r.band && at < 5) {
       const toe = x - side * s * 0.12
       y = min(y, soil(toe, z - 0.29 * s, at), soil(toe, z + 0.29 * s, at))
     }
     if (r.sink) y -= r.sink * s
+    if (at < 4 && r.leaf !== 'blade' && r.leaf !== 'flower') {
+      const radius = min(13, max(1.6, width * s * (r.leaf ? 0.7 : 1.35)))
+      contact.add(x, z, radius)
+    }
     if (r.spin || r.swim) {
       moving.push({ pool, r, x, y, z, s, a: q(6) * TAU, b: q(8) * TAU, c: q(9) * TAU, shade: q(10) })
       pool.moving = true
@@ -610,6 +686,7 @@ export function createScenery(root, settings, stage) {
 
   function arrange(first, rate, warp, seed) {
     moving.length = 0
+    if (roadDepth(first * CHUNK, rate, warp) < 4.5) contact.begin(edge)
     const location = (depth) => project(((effort(depth) - warp) * SPAN) / rate, rate, warp)
     for (let i = 0; i < 5; i++) borders[i] = location(i + 1)
     for (let c = max(0, first - behind); c <= first + ahead; c++) {
@@ -617,6 +694,9 @@ export function createScenery(root, settings, stage) {
       const at = landAt(roadDepth(middle, rate, warp))
       const distance = (c - first) * CHUNK
       if (at < 6 && distance > groundReach) continue
+      // All plants on a patch share the same bank. Don't tie this to the
+      // camera or a chunk can jump sideways when the window advances.
+      const bank = at < 4 ? 0.74 * sin(c * 0.68 + seed) + 0.26 * sin(c * 1.58 + seed * 0.34) : 0
       PLACES[at].forEach((r, k) => {
         const pool = pools.get(r.key)
         if (!pool || r.only || (r.far && distance > r.far)) return
@@ -640,11 +720,11 @@ export function createScenery(root, settings, stage) {
         // Small plants and rocks close to the road use the shorter window.
         if (distance < -48) return
         for (const side of [-1, 1]) {
-          const n = r.n * (low ? 0.48 : 1)
+          const n = r.n * (low ? 0.48 : 1) * (r.grove ? 1 + GROVE_SWING * side * bank : 1)
           const count = floor(n) + (roll(side * 3 + 11) < n % 1 ? 1 : 0)
           for (let i = 0; i < count; i++) {
             const q = (n) => roll(50 + (side > 0 ? 400 : 0) + i * 11 + n)
-            stand(r, pool, at, side, (c + q(2)) * CHUNK, q)
+            stand(r, pool, at, side, (c + q(2)) * CHUNK, q, side * bank)
           }
         }
       })
@@ -714,10 +794,12 @@ export function createScenery(root, settings, stage) {
   }
   return {
     update,
+    shade: contact.uniforms,
     // Has everything for this land arrived, or failed for good?
     settled: (land) => (PLACES[land] ?? []).every(({ key }) => pools.has(key) || failed.has(key)),
     dispose() {
       closed = true
+      contact.dispose()
       abort.abort()
     },
   }

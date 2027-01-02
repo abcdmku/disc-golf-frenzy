@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { PunchPass } from './arcade-punch.js'
@@ -80,6 +81,24 @@ export function createStage(canvas, context, settings) {
     }
     return state === 'ready'
   }
+  // A hard swap of the two reflection maps changes all the shaded faces
+  // in one frame. Blend the baked maps once while crossing the border,
+  // so the individual materials still sample just one environment.
+  let twilight
+  const mixSky = new FullScreenQuad(
+    new T.ShaderMaterial({
+      uniforms: { before: { value: null }, after: { value: null }, amount: { value: 0 } },
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: `uniform sampler2D before, after; uniform float amount;
+        void main() {
+          ivec2 p = ivec2(gl_FragCoord.xy);
+          gl_FragColor = mix(texelFetch(before, p, 0), texelFetch(after, p, 0), amount);
+        }`,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  )
   let key
   return {
     prepared,
@@ -92,13 +111,32 @@ export function createStage(canvas, context, settings) {
     },
     gpu,
     scene,
+    reflections(from, to, t) {
+      if (twilight && t <= 0) return from.texture
+      if (t >= 1) return to.texture
+      if (!twilight) {
+        // Warm the shader on the tee, then reuse this one target.
+        twilight = from.clone()
+        twilight.depthBuffer = false
+      }
+      const u = mixSky.material.uniforms
+      u.before.value = from.texture
+      u.after.value = to.texture
+      u.amount.value = t
+      const target = gpu.getRenderTarget()
+      gpu.setRenderTarget(twilight)
+      mixSky.render(gpu)
+      gpu.setRenderTarget(target)
+      return twilight.texture
+    },
     // Follow the rider in two metre steps so shadow edges stay still.
-    light(z, direction, color, power) {
+    light(z, direction, color, power, canopy = 0) {
       const at = Math.round((z + 9) / 2) * 2
       sun.target.position.set(0, 0, -at)
       sun.position.copy(sun.target.position).addScaledVector(direction, 62)
       sun.color.copy(color)
       sun.intensity = power
+      shade?.canopy(direction, canopy)
     },
     resize(w, h, ratio) {
       const next = [w, h, ratio].join()
@@ -137,6 +175,9 @@ export function createStage(canvas, context, settings) {
     },
     dispose() {
       line.length = 0
+      mixSky.material.dispose()
+      mixSky.dispose()
+      twilight?.dispose()
       sun.shadow.dispose()
       bloom?.dispose()
       shade?.dispose()

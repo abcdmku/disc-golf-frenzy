@@ -6,6 +6,7 @@ import { createScenery } from './arcade-scenery.js'
 import { createSurfaces, layer } from './arcade-surfaces.js'
 import { createClouds } from './arcade-clouds.js'
 import { createWeather } from './arcade-weather.js'
+import { shore, river, molten, createVents } from './arcade-caldera.js'
 const { lerp, smoothstep } = T.MathUtils
 const { sin, cos, floor, max, min, abs } = Math
 const COUNT = LOOKS.length
@@ -24,27 +25,56 @@ const soft = (a, b, x) => {
 export function groundAt(land, x, z) {
   const side = abs(x)
   const r = roll(x, z)
-  if (land === 0) return soft(20, 95, side) * (7 + 9 * r) - 0.35
-  if (land === 1) return soft(17, 60, side) * (7 + 9 * r) - 0.35
-  if (land === 2) {
-    const h = soft(20 + 9 * r, 62 + 16 * r, side) * (40 + 22 * r)
-    const step = floor(h / 9)
-    return (step + soft(0.62, 1, h / 9 - step)) * 9 - 0.5
+  // Close banks, a saddle, then a second ridge for the distant skyline.
+  if (land === 0) {
+    const ridge = 17 + 11 * sin(0.021 * z - 0.033 * x)
+    return soft(17, 59 + 13 * r, side) * (9 + 10 * r) + soft(69, 136, side) * ridge - 0.35
   }
-  if (land === 3) return soft(18, 80, side) * (13 + 26 * abs(r)) - 0.5
-  if (land === 4) return soft(18, 90, side) * (16 + 30 * abs(roll(z, x))) - 0.9
+  if (land === 1) return soft(16, 48 + 16 * r, side) * (14 + 14 * r) + soft(58, 112, side) * 14 - 0.35
+  if (land === 2) {
+    // Wind-blown sand runs up the feet of eroded spurs.
+    const cut = sin(x * 0.079 - z * 0.058 + 2 * r)
+    const toe = max(18, 30 + 12 * r + 7 * cut)
+    const apron = soft(15, 44, side) * (5 + 3 * cut - 2 * r)
+    const bluff = soft(toe, toe + 29 + 14 * r, side) * (32 + 23 * r + 5 * cut)
+    return apron + bluff + soft(76, 130, side) * (24 - 14 * r) - 0.5
+  }
+  if (land === 3) {
+    const crest = 1 - abs(sin(0.043 * x - 0.026 * z + r))
+    const drift = soft(16, 43, side) * (5 + 5 * r)
+    return drift + soft(27, 88 + 20 * r, side) * (20 + 28 * abs(r) + 32 * crest * crest) - 0.5
+  }
+  if (land === 4) {
+    const h = soft(18, 90, side) * (16 + 30 * abs(roll(z, x))) - 0.9
+    return lerp(h, -1.7, soft(4, -1, shore(x, -z)) * soft(16, 20, side))
+  }
   return -12
 }
 const groundGLSL = `
+  ${river}
   float roll(float x, float z) { return .5 * sin(x * .031 + z * .021) + .3 * sin(z * .047 - x * .02 + 1.7) + .2 * sin(x * .083 + z * .061); }
   float groundAt(int land, float x, float z, float time) {
     float side = abs(x), r = roll(x, z);
-    if (land == 0) return smoothstep(20., 95., side) * (7. + 9. * r) - .35;
-    if (land == 1) return smoothstep(17., 60., side) * (7. + 9. * r) - .35;
-    if (land == 2) { float h = smoothstep(20. + 9. * r, 62. + 16. * r, side) * (40. + 22. * r); float s = floor(h / 9.);
-      return (s + smoothstep(.62, 1., h / 9. - s)) * 9. - .5; }
-    if (land == 3) return smoothstep(18., 80., side) * (13. + 26. * abs(r)) - .5;
-    if (land == 4) return smoothstep(18., 90., side) * (16. + 30. * abs(roll(z, x))) - .9;
+    if (land == 0) {
+      float ridge = 17. + 11. * sin(.021*z - .033*x);
+      return smoothstep(17., 59. + 13.*r, side) * (9. + 10.*r) + smoothstep(69., 136., side) * ridge - .35;
+    }
+    if (land == 1) return smoothstep(16., 48. + 16.*r, side) * (14. + 14.*r) + smoothstep(58., 112., side) * 14. - .35;
+    if (land == 2) {
+      float cut = sin(x * .079 - z * .058 + 2.*r), toe = max(18.,30. + 12.*r + 7.*cut);
+      float apron = smoothstep(15., 44., side) * (5. + 3.*cut - 2.*r);
+      float bluff = smoothstep(toe, toe + 29. + 14.*r, side) * (32. + 23.*r + 5.*cut);
+      return apron + bluff + smoothstep(76., 130., side) * (24. - 14.*r) - .5;
+    }
+    if (land == 3) {
+      float crest = 1. - abs(sin(.043*x - .026*z + r));
+      float drift = smoothstep(16., 43., side) * (5. + 5.*r);
+      return drift + smoothstep(27., 88. + 20.*r, side) * (20. + 28.*abs(r) + 32.*crest*crest) - .5;
+    }
+    if (land == 4) {
+      float h = smoothstep(18., 90., side) * (16. + 30. * abs(roll(z, x))) - .9;
+      return mix(h, -1.7, (1.-smoothstep(-1.,4.,channel(x,-z)))*smoothstep(16.,20.,side));
+    }
     if (land == 5) return -7. + 3.2 * sin(z * .07 + time * 1.3 + x * .03) + 2.4 * sin(x * .09 - time * 1.1 + z * .04) + 1.2 * sin((x + z) * .19 + time * 2.);
     return -60.;
   }
@@ -122,6 +152,8 @@ export function createWorld(stage, settings = {}) {
   const horizon = skyTexture('horizon')
   const photon = skyTexture('photon_ring')
   const streams = skyTexture('plasma_stream')
+  const magma = skyTexture('magma')
+  magma.wrapS = magma.wrapT = T.RepeatWrapping
   // Project the start of each land once per throw or jump. Every fragment
   // can then find its exact land without having to invert the flight curve.
   const borders = new Float32Array(COUNT)
@@ -159,6 +191,7 @@ export function createWorld(stage, settings = {}) {
     bendFrom: bend.from,
   }
   const tables = {
+    magma: { value: magma },
     floorA: { value: colors('floor', 0) },
     floorB: { value: colors('floor', 1) },
     floorC: { value: colors('floor', 2) },
@@ -204,6 +237,56 @@ export function createWorld(stage, settings = {}) {
     vec3 flow(vec2 at2) { vec3 c = hue(length(vec2(at2.x, at2.y + along)) * .012 - time * .55); return c * c; }
   `
   // --- Sky ---------------------------------------------------------------
+  // Use the daylight colours directly. Saturating these twice clips the
+  // greens in the first valley and turns the blue hour into high noon.
+  const daylight = {
+    course: {
+      sky: [0x2267b8, 0x6fb2df, 0xffedd4],
+      light: 0xffebce,
+      power: 2.44,
+      fill: 0.63,
+      clouds: 0.62,
+      fog: [66, 420],
+    },
+    forest: {
+      sky: [0x215981, 0x7ebeb8, 0xd8e3c3],
+      light: 0xffedc8,
+      power: 2.25,
+      fill: 0.45,
+      canopy: 1,
+      fog: [22, 217],
+    },
+    canyon: {
+      sky: [0x215995, 0x6fbfdc, 0xfacda6],
+      light: 0xffe1c1,
+      power: 2.6,
+      fill: 0.6,
+      clouds: 0.24,
+      fog: [40, 352],
+    },
+    glacier: {
+      sky: [0x111432, 0x243862, 0xa498bc],
+      sun: 0xebedff,
+      light: 0xdedaff,
+      power: 1.21,
+      fill: 0.82,
+      fog: [40, 335],
+      stars: 0.64,
+    },
+    volcano: {
+      sky: [0x24162f, 0x57334e, 0xa36162],
+      ash: 1,
+      light: 0xffc7bf,
+      power: 2.1,
+      fill: 0.67,
+      fog: [48, 352],
+    },
+  }
+  const moods = LOOKS.map((land, i) =>
+    daylight[land.id] ? { ...land, ...daylight[land.id], day: 1 } : { ...land, sky: SKIES[i] },
+  )
+  look.ash = { value: 0 }
+  look.day = { value: 0 }
   const sky = new T.Mesh(
     new T.SphereGeometry(1, 48, 32),
     new T.ShaderMaterial({
@@ -214,7 +297,7 @@ export function createWorld(stage, settings = {}) {
       vertexShader: `varying vec3 ray, sight; void main() { ray = position; sight = mat3(viewMatrix) * position; gl_Position = projectionMatrix * vec4(sight * 10., 1.); }`,
       fragmentShader: `varying vec3 ray, sight;
         uniform vec3 top, middle, horizon, sunColor, sunAt, accent; uniform float surge, fever;
-        uniform float time, clouds, stars, aurora, nebula, fold, hole, storm, flash, depth, aperture, aspect;
+        uniform float time, clouds, stars, aurora, nebula, fold, hole, storm, flash, depth, aperture, aspect, ash, day;
         uniform sampler2D disk, photon, streams;
         mat2 spin(float angle) {
           float s = sin(angle), c = cos(angle);
@@ -255,6 +338,19 @@ export function createWorld(stage, settings = {}) {
           vec3 light = 1. - exp(-caustic * smoothstep(.085, .55, sin(r)));
           return vec3(.005, .002, .024) + light * light * .78;
         }
+        // A narrow green lower edge with longer blue and violet rays
+        // above it. The two folds move at different rates across the pass.
+        vec3 curtain(float a, float h, float drift) {
+          float bend = .077 * sin(4.8*a + drift) + .036 * sin(9.2*a + .3*drift);
+          float rise = h - .18 - bend - .017 * sin(19.*a - 1.7*drift);
+          float phase = a + .24*rise + .04*sin(8.*a + drift) + drift*.22;
+          float ray = value(vec2(phase * 132., drift));
+          float strength = .17 + .83 * value(vec2(phase * 8., 2. + drift));
+          float edge = smoothstep(-.025, .009, rise);
+          float tail = exp(-max(0., rise) * (5. + 6.*ray));
+          vec3 colour = mix(vec3(.09,.83,.52), vec3(.38,.14,.89), smoothstep(.0,.21,rise));
+          return strength * colour * (edge * tail * (.65 + .8*ray) + .13*exp(-abs(rise)*12.));
+        }
         void main() {
           vec3 d = normalize(ray);
           float seam = atan(d.x, -d.z);
@@ -274,20 +370,26 @@ export function createWorld(stage, settings = {}) {
             gas = mix(gas, vec3(1., .78, .35), smoothstep(.6, .82, w) * .8);
             c += gas * pow(smoothstep(.3, .9, w), 1.6) * 1.5 * nebula;
           }
-          if (aurora > 0.) {
-            float h = d.y; float wave = fbm(vec2(seam * 2.2 + time * .05, time * .07)) * .5 + .12;
-            float curtain = pow(.5 + .5 * sin(seam * 34. + fbm(vec2(seam * 6., time * .25)) * 9.), 2.);
-            float band = smoothstep(wave - .05, wave + .03, h) * smoothstep(wave + .5, wave + .05, h);
-            c += mix(vec3(.1, 1., .55), vec3(.55, .25, 1.), smoothstep(0., .4, h - wave)) * band * (.35 + .75 * curtain) * aurora;
+          if (aurora > 0. && d.y > 0.) {
+            c += aurora * (curtain(seam, d.y, time * .052)
+                       + .48 * curtain(.79 * seam + 3.1, d.y - .078, -time * .034));
           }
           float away = acos(clamp(dot(d, sunAt), -1., 1.));
-          c += sunColor * (smoothstep(.062, .05, away) * 2.6 + exp(-away * 7.) * .38 + exp(-away * 2.2) * .12) * (1. - fold);
+          float disc = 1.-smoothstep(.05 - .021*day, .062 - .028*day, away);
+          float halo = exp(-away * 7.) * .38 + exp(-away * 2.2) * .12;
+          c += sunColor * (disc * 2.6 + halo) * (1. - fold) * (1.-.88*aurora);
           if (clouds > 0. && d.y > -.02) {
             vec2 p = flat2 * .75 + vec2(time * .004, -depth * 1.5);
             float n = fbm(p * 1.25 + fbm(p * 2.5) * .5); float lit = fbm(p * 1.25 + sunAt.xz * .16);
             float cover = smoothstep(.6 - .2 * clouds, .74 - .12 * clouds, n) * smoothstep(0., .14, d.y);
             vec3 puff = mix(mix(middle, vec3(1.), .55) * .86, vec3(1.) * (.75 + .25 * sunColor), smoothstep(.12, -.1, lit - n));
             puff = mix(puff, mix(horizon, top, .55), clamp(clouds - .7, 0., .75));
+            if (ash > 0.) {
+              float smoke = smoothstep(.26, .77, n + .15*lit);
+              vec3 soot = mix(vec3(.49,.16,.09), vec3(.036,.019,.05), smoke);
+              soot += vec3(.53,.115,.023) * exp(-6.*d.y) * (1.-smoke);
+              puff = mix(puff, soot, ash);
+            }
             if (storm > 0.) {
               float heavy = smoothstep(.28, .66, n + .12 * lit);
               vec3 steel = mix(vec3(.24, .32, .41), vec3(.012, .023, .054), heavy);
@@ -300,7 +402,7 @@ export function createWorld(stage, settings = {}) {
             // A sunburst turning slowly behind the end of the road.
             vec2 v = d.xy / max(.05, -d.z) - vec2(0., .06); float r = length(v), a = atan(v.y, v.x) / 6.28318;
             float ray = pow(.5 + .5 * cos(6.28318 * (a * 11. + time * .05)), 1.6) * smoothstep(.02, .5, r);
-            c += (mix(sunColor, accent, .55) * ray * (.17 + .3 * surge) + mix(vec3(1.), accent, .5) * exp(-r * 7.) * (.04 + .12 * surge)) * (1. - fold) * (1. - hole) * (1. - storm);
+            c += (mix(sunColor, accent, .55) * ray * (.17 + .3 * surge) + mix(vec3(1.), accent, .5) * exp(-r * 7.) * (.04 + .12 * surge)) * (1. - fold) * (1. - hole) * (1. - storm) * (1. - .93*day);
           }
           if (fever > 0.) {
             vec2 v = d.xy / max(.05, abs(d.z)) - vec2(0., .06); float r = length(v), a = atan(v.y, v.x) / 6.28318;
@@ -358,14 +460,15 @@ export function createWorld(stage, settings = {}) {
   }
   const earth = new T.MeshStandardMaterial({ roughness: 0.92, side: T.DoubleSide })
   earth.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, look, tables)
+    Object.assign(shader.uniforms, look, tables, scenery.shade)
     shader.vertexShader =
       `varying vec3 spot, hill;
       ${place} ${groundGLSL}
       float shape(float x, float z) {
         int i = region(z), j = min(i + 1, ${END});
         float t = smoothstep(-46., 0., -z - borders[j]);
-        return mix(groundAt(i, x, z, time), groundAt(j, x, z, time), t); }
+        float h = groundAt(i, x, z, time);
+        return t > 0. ? mix(h, groundAt(j, x, z, time), t) : h; }
       ` +
       shader.vertexShader
         .replace(
@@ -382,8 +485,12 @@ export function createWorld(stage, settings = {}) {
     shader.fragmentShader =
       `varying vec3 spot, hill;
       ${place} ${noise} ${skin(!low)} ${party}
+      uniform sampler2D magma;
+      ${river}
       uniform vec3 floorA[${COUNT}], floorB[${COUNT}], floorC[${COUNT}]; uniform float bare[${COUNT}];
       uniform vec2 flatSkin[${COUNT}], steepSkin[${COUNT}];
+      uniform sampler2D shadeMap;
+      uniform vec4 shadeRect;
       const vec3 X = vec3(1., 0., 0.), Y = vec3(0., 1., 0.), Z = vec3(0., 0., 1.);
       ` +
       shader.fragmentShader
@@ -418,13 +525,37 @@ export function createWorld(stage, settings = {}) {
             // A larger, turned copy hides the repeat in the distance.
             tone = mix(tone, texture(coat, vec3(mat2(.8, .6, -.6, .8) * uv * .23, a.x)).rgb, .42);
             if (s > .01) tone = mix(tone, mix(lay(vec2(spot.z, -spot.y) / b.y, int(b.x), s, Z, Y), texture(coat, vec3(vec2(spot.z, -spot.y) / b.y * .31, b.x)).rgb, .3), s);
-            if (id == 0) { tone *= mix(vec3(.72, .9, .66), vec3(1.32, 1.18, .8), n) * (.86 + .3 * wide); }
-            else if (id == 1) tone *= mix(vec3(.5, .66, .48), vec3(1.15, 1.12, .8), n);
-            else if (id == 2) { float band = fract(spot.y * .19 + n * .8 + wide); tone *= mix(vec3(1.), mix(vec3(1.02, .66, .58), vec3(1.3, 1.16, .98), smoothstep(.25, .6, band) * smoothstep(1., .82, band)), s) * (.85 + .35 * n); }
-            else if (id == 3) { shine = vec3(.02, .1, .17) * s; gloss = mix(.72, .16, s); tone *= .88 + .22 * n; }
-            else if (id == 4) { float k = cracks(p * .075 + .9 * n) + (pit - .75) * .22; float low2 = smoothstep(26., -1., spot.y);
-              float hot = smoothstep(.13 + .07 * wide, .0, k), warm = smoothstep(.42, .0, k); float pulse = .75 + .4 * sin(time * 1.3 + n * 14.);
-              tone *= .62 + .7 * n; shine = (c3 * warm * warm * .35 + mix(c3, vec3(1., .72, .2), hot * hot) * hot * 2.6 * pulse) * low2; }
+            if (id < 2) {
+              // Cool shade in the gullies, sun-dried grass on the shoulders.
+              float sun = smoothstep(.28, .85, .52 * wide + .48 * n + .17 * up.x + .12 * smoothstep(2., 15., spot.y));
+              tone = mix(tone, vec3(dot(tone, vec3(.3,.6,.1))), .16);
+              if (id == 0) tone *= mix(vec3(.36,.63,.71), vec3(1.22,1.,.52), sun);
+              else tone *= mix(vec3(.28,.49,.56), vec3(1.01,.97,.68), sun);
+            }
+            else if (id == 2) {
+              // The beds sweep unbroken across the cliff faces.
+              float layer = spot.y * .071 + .34 * wide + .1 * n + .002 * p.y;
+              float stripe = abs(fract(layer) - .5);
+              float chalk = 1. - smoothstep(.035, .085 + fwidth(layer), stripe);
+              vec3 red = mix(vec3(.61,.44,.49), vec3(1.19,.98,.78), smoothstep(.1,.47,stripe));
+              vec3 sand = mix(vec3(.51,.62,.93),vec3(1.15,1.37,1.36),smoothstep(.2,.78,wide));
+              tone = mix(tone, vec3(dot(tone, vec3(.3,.6,.1))), .22);
+              tone *= mix(sand, red + vec3(.76,.92,.73)*chalk, max(s,smoothstep(5.,17.,spot.y))) * (.81 + .32*n);
+            }
+            else if (id == 3) {
+              // Deep blue breaks through where the snow thins at the ridge.
+              float ice = smoothstep(.09,.38, 1. - up.y + .39 * (wide - .42) + .26 * (n - .5));
+              shine = vec3(.01,.105,.16) * ice;
+              gloss = mix(.76,.24,ice);
+              tone *= mix(vec3(.95,.96,1.), vec3(.19,.54,.89), ice) * (.79 + .31*n);
+            }
+            else if (id == 4) { ${molten} }
+          }
+          if (id < 4) {
+            vec2 uv = (vec2(spot.x, -spot.z) + shadeRect.xy) * shadeRect.zw;
+            vec2 fade = smoothstep(vec2(.37,91.), vec2(.495,132.), vec2(abs(uv.x - .5),-spot.z - along));
+            float shade = texture(shadeMap, uv).r * (1. - max(fade.x, fade.y));
+            tone *= 1. - vec3(.62,.59,.49) * shade;
           }
           vec3 dance = flow(spot.xz); tone = mix(tone, (dot(tone, vec3(.4)) + .1) * dance * 2., fever * .8); shine += dance * .07 * fever + shock(spot.xz);
           diffuseColor.rgb = tone * mix(1., pit, .85);`,
@@ -468,12 +599,61 @@ export function createWorld(stage, settings = {}) {
           vec2 p = vec2(spot.x, -spot.z); vec3 tone, shine = vec3(0.); float gloss = .8, metal = 0., alpha = 1., paint = 0.;
           vec3 a = roadA[id], b = roadB[id], c3 = roadC[id], eye = cameraPosition - spot; float side = abs(p.x), n = fbm(p * .11), f = fbm(p * .9);
           vec2 k = pathSkin[id]; int K = int(k.x);
-          if (id == 1 || id == 5) { vec2 uv = vec2(p.y, p.x) / k.y; tone = lay(relief(uv, vec3(-eye.z, eye.y, eye.x), K, .3 / k.y), K, 1., -Z, -X); tone *= .82 + .4 * n; gloss = id == 5 ? mix(.16, .6, smoothstep(.35, .6, n)) : .74; if (id == 5) tone *= mix(.55, 1., gloss); }
+          if (id == 1 || id == 5) {
+            vec2 uv = relief(p.yx / k.y, vec3(-eye.z, eye.y, eye.x), K, .3 / k.y);
+            tone = lay(uv, K, 1., -Z, -X) * (.82 + .4 * n);
+            if (id == 5) {
+              gloss = mix(.16, .6, smoothstep(.35, .6, n));
+              tone *= mix(.55, 1., gloss);
+            } else {
+              // The end joints sit over alternating joists between the logs.
+              // Use the six uneven timbers of the scanned deck for the spacing.
+              float t = fract(uv.x - .1055);
+              float span = t < .34 ? (t < .184 ? t / .184 : 1. + (t - .184) / .156) :
+                           t < .598 ? (t < .446 ? 2. + (t - .34) / .106 : 3. + (t - .446) / .152) :
+                           (t < .793 ? 4. + (t - .598) / .195 : 5. + (t - .793) / .207);
+              float joint = abs(fract(uv.y + .5 * mod(floor(span), 2.) + .5) - .5) * k.y;
+              float head = length(vec2(joint - .2, abs(fract(span) - .5) - .24));
+              float closeUp = 1. - smoothstep(15., 46., length(eye));
+              float shade = smoothstep(8., 14., side + 2. * n - 1.);
+              float cut = (1. - smoothstep(.01, .08, joint)) * .55;
+              tone *= 1. - closeUp * (cut + .24 * (1. - smoothstep(.01, .06, min(fract(span), 1. - fract(span)))));
+              float nail = (1. - smoothstep(.05, .1, head)) * closeUp;
+              tone = mix(tone, vec3(.05), nail);
+              metal = nail;
+              gloss = .74 - nail * .4;
+              vec3 moss = texture(coat, vec3(p / 6., ${layer('moss')}.)).rgb;
+              tone = mix(tone, moss * .75, smoothstep(.5, 1., shade + f * .42 - .21)) * (1. - .37 * shade);
+            }
+          }
           else if (id < 10) { vec2 uv = vec2(p.x, -p.y) / k.y; tone = lay(relief(uv, eye, K, (id > 5 ? .12 : .5) / k.y), K, 1., X, -Z); if (id < 7) tone = mix(tone, texture(coat, vec3(mat2(.8, .6, -.6, .8) * uv * .29, K)).rgb, .3); }
-          if (id == 0) { float mow = step(.5, fract(p.y / 12.)); tone *= mix(vec3(.92, 1., .78), vec3(1.34, 1.3, 1.), mow) * (.9 + .22 * n); paint = max(line(side - 12.6, .17), line(p.y - 2.2, .24) * step(side, 12.6)); tone = mix(tone, vec3(.95) * (.7 + .4 * pit), paint * smoothstep(.25, .5, pit)); gloss = .95; }
+          if (id == 0) {
+            // Cross-cut fairway. Suppress the pattern before it aliases at distance.
+            vec2 rows = sin((p.y + p.x * vec2(-.72, .72)) * .52359878);
+            vec2 nap = smoothstep(vec2(-.12), vec2(.12), rows);
+            float mow = (nap.x + nap.y - 1.) * (1. - smoothstep(45., 125., length(eye)));
+            tone *= vec3(1., 1.07, 1.24) * (1. + .17 * mow) * (.88 + .22 * n);
+            tone *= mix(vec3(1.), vec3(.49, .67, .96), smoothstep(9.6, 12.4, side));
+            paint = max(line(side - 12.6, .17), line(p.y - 2.2, .24) * step(side, 12.6));
+            tone = mix(tone, vec3(.95) * (.7 + .4 * pit), paint * smoothstep(.25, .5, pit));
+            gloss = .95;
+          }
           else if (id == 2) tone *= .82 + .4 * n;
-          else if (id == 3) { float drift = smoothstep(.5, .66, n + .22 * smoothstep(6., 13., side)); vec3 snow2 = texture(coat, vec3(p / 9., ${layer('snow')}.)).rgb; gloss = mix(.1, .8, drift); shine = vec3(.02, .13, .2) * (1. - drift) * (.5 + pit * .5); tone = mix(tone, snow2, drift); bump *= mix(.55, 1., drift); }
-          else if (id == 4) { float hot = smoothstep(.62, .42, pit) * smoothstep(.38, .62, n + .12); shine = mix(c3, vec3(1., .7, .2), hot) * hot * (1.5 + .7 * sin(time * 1.8 + n * 16.)); }
+          else if (id == 3) {
+            float drift = smoothstep(.62, .87, n + .33 * smoothstep(7., 13., side));
+            vec3 snow2 = texture(coat, vec3(p / 9., ${layer('snow')}.)).rgb;
+            float pressure = cracks(p / 6. + .16 * vec2(n, f));
+            float frost = exp(-pressure * 49.) * (1. - smoothstep(20., 55., length(eye)));
+            gloss = mix(.1, .8, drift);
+            shine = (vec3(.015, .08, .18) + vec3(.24, .38, .46) * frost) * (1. - drift) * (.5 + pit * .5);
+            tone = mix(tone * vec3(.57, .72, .89), snow2, drift);
+            bump *= mix(.55, 1., drift);
+          }
+          else if (id == 4) {
+            float heat = smoothstep(8.4, 13.4, side + 5. * (n - .5));
+            float hot = heat * (1. - smoothstep(.55, .88, pit)) * smoothstep(.27, .65, n);
+            shine = c3 * (.06 * heat + hot * (1.28 + .36 * sin(time * 1.8 + n * 16.)));
+          }
           else if (id == 6) { float puff = fbm(p * .22 + vec2(0., time * .05)); tone = mix(vec3(.45, .6, .95), vec3(.86, .9, 1.), smoothstep(.3, .62, puff)) * (.8 + .2 * pit); shine = vec3(.05, .06, .09) + vec3(.22, .09, .03) * smoothstep(8., 14., side); bump *= .8; gloss = 1.; }
           else if (id >= 7 && id < 10) { tone *= mix(vec3(.5), a * 9., .5) * (.8 + .4 * n); metal = .55; gloss = .38 + .3 * f;
             float pulse = smoothstep(.0, .12, fract(p.y / 54.)) * smoothstep(.3, .12, fract(p.y / 54.));
@@ -708,10 +888,16 @@ export function createWorld(stage, settings = {}) {
 
   const scenery = createScenery(root, settings, stage)
   const weather = createWeather(root, settings)
+  const vents = createVents(root, settings, borders, look.time)
   const clouds = createClouds(root, settings)
   // --- Reflections -------------------------------------------------------------
   const pmrem = new T.PMREMGenerator(gpu)
-  const rooms = LOOKS.map(({ sky: [a, b, c], light, power }) => {
+  const rooms = LOOKS.map((land) => {
+    const {
+      sky: [a, b, c],
+      light,
+      power,
+    } = daylight[land.id] ?? land
     const room = new T.Scene()
     const ball = new T.Mesh(
       new T.SphereGeometry(40, 24, 16),
@@ -769,8 +955,8 @@ export function createWorld(stage, settings = {}) {
     // Ease in distant skies and turns over a longer stretch at high speeds.
     const reach = i >= 6 ? 220 : i >= 2 ? 120 : 90
     const t = smoothstep(z, borders[next] - reach, borders[next])
-    const a = LOOKS[i],
-      b = LOOKS[next]
+    const a = moods[i],
+      b = moods[next]
     const mix = (x, y, out) => out.copy(from.setHex(x)).lerp(to.setHex(y), t)
     const num = (key) => lerp(a[key] ?? 0, b[key] ?? 0, t)
     look.along.value = z
@@ -796,9 +982,11 @@ export function createWorld(stage, settings = {}) {
       }
     for (; wave < 3; wave++) look.waves.value[wave].w = 0
     mix(a.hoops[0], b.hoops[0], look.accent.value)
-    mix(SKIES[i][0], SKIES[next][0], look.top.value)
-    mix(SKIES[i][1], SKIES[next][1], look.middle.value)
-    mix(SKIES[i][2], SKIES[next][2], look.horizon.value)
+    mix(a.sky[0], b.sky[0], look.top.value)
+    mix(a.sky[1], b.sky[1], look.middle.value)
+    mix(a.sky[2], b.sky[2], look.horizon.value)
+    look.ash.value = num('ash')
+    look.day.value = num('day')
     mix(a.sun, b.sun, look.sunColor.value)
     for (const key of ['clouds', 'stars', 'aurora', 'nebula', 'fold', 'hole']) look[key].value = num(key)
     // One distant flash behind the cloud bank every five seconds.
@@ -810,13 +998,18 @@ export function createWorld(stage, settings = {}) {
     scene.fog.near = lerp(a.fog[0], b.fog[0], t)
     scene.fog.far = lerp(a.fog[1], b.fog[1], t)
     scene.background = scene.fog.color
-    scene.environment = rooms[t > 0.5 ? next : i].texture
+    scene.environment = stage.reflections(rooms[i], rooms[next], t)
     scene.environmentIntensity = num('fill') + strike * 0.8
     mix(a.light, b.light, glow)
-    // Light falls over your left shoulder, so what you fly towards is lit.
-    direction.set(-0.72, 0.85, 0.5).normalize()
+    // Raking light throws long shadows from the left bank. Move the key
+    // behind the rider as the haze closes in over the storm.
+    const day = look.day.value
+    direction.set(-0.72, 0.85 - day * 0.26, 0.5 - day * 0.83).normalize()
+    look.sunAt.value
+      .set(-0.72 + day * 0.24, 0.42 - day * 0.16 - 0.16 * look.ash.value, -0.62 - day * 0.23)
+      .normalize()
     if (look.fever.value > 0.01) glow.lerp(to.setHSL((time * 0.4) % 1, 1, 0.62), 0.6 * look.fever.value)
-    stage.light(z, direction, glow, num('power') + strike * 3)
+    stage.light(z, direction, glow, num('power') + strike * 3, num('canopy'))
 
     // Swoop harder the deeper you go, and roll right over in the 4th dimension.
     const calm = settings.reduced ? 0.25 : 1
@@ -872,6 +1065,7 @@ export function createWorld(stage, settings = {}) {
       moon.rotation.y = time * 0.01
     }
     scenery.update(frame, track)
+    vents(z)
     weather.update(frame, i, next, t)
     clouds.update(frame, track, scene.fog, look.flash.value)
   }
@@ -886,6 +1080,7 @@ export function createWorld(stage, settings = {}) {
       horizon.dispose()
       photon.dispose()
       streams.dispose()
+      magma.dispose()
       feet.dispose()
       for (const r of rooms) r.dispose()
       root.traverse((o) => {

@@ -32,7 +32,7 @@ const DRESS = {
   leaf: { low: 0x16420e, mid: 0x5da32c, high: 0xe2f27c, keep: 0.12, lift: 1.55, glow: 0.3, sway: 1 },
   deepleaf: { low: 0x0c3312, mid: 0x3d8a30, high: 0xc3e66a, keep: 0.12, lift: 1.5, glow: 0.28, sway: 1 },
   needle: { low: 0x0a3320, mid: 0x2f8048, high: 0xa8dc7e, keep: 0.1, lift: 1.5, glow: 0.24, sway: 0.5 },
-  blossom: { low: 0x7c2450, mid: 0xf07fb0, high: 0xfff0f6, keep: 0.05, lift: 1.7, glow: 0.3, sway: 1 },
+  blossom: { low: 0x704066, mid: 0xe4a5ba, high: 0xfff3e8, keep: 0.04, lift: 1.84, glow: 0.16, sway: 1 },
   flower: { keep: 1, lift: 1.7, glow: 0.3, sway: 1.4 },
   blade: { low: 0x1f5a12, mid: 0x55992a, high: 0xa6d552, keep: 0.05, lift: 1.5, glow: 0.3, sway: 2 },
   red: { grit: ['cliff', 5], low: 0x4f170c, mid: 0xc4572b, high: 0xffc184, keep: 0.35, lift: 1.1 },
