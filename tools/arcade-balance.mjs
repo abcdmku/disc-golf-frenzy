@@ -63,7 +63,7 @@ function press(run, gates) {
 }
 
 function flight(seed, bot, { gates = 0, power = 1, ...gear } = {}) {
-  const run = createRun({ seed, power, flick: bot === 'Analog' ? 0.7 : 0.3, ...gear })
+  const run = createRun({ seed, finds: true, power, flick: bot === 'Analog' ? 0.7 : 0.3, ...gear })
   const interval = Math.round((bot === 'Keyboard' ? 0.5 : 0.125) / STEP)
   let input
   for (let tick = 0; !run.done && tick < 300 / STEP; tick++) {

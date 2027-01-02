@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { populate, ROW } from '../src/arcade-layout.js'
+import { FOUND, populate, ROW } from '../src/arcade-layout.js'
 
 test('streamed rows are identical across tiny steps, large jumps and biome seams', () => {
   const run = { seed: 0xabc01234, z: 0, objects: [] }
@@ -92,6 +92,19 @@ test('each gap holds one toy, apart from the opening runway that catches every l
       else assert.equal(toys.length, 1)
     }
   }
+})
+
+test('borrowed powers only turn up when asked for, and change nothing else', () => {
+  const given = new Map()
+  for (let seed = 0; seed < 300; seed++) {
+    const plain = populate({ seed, z: 2000 }),
+      more = populate({ seed, z: 2000, finds: true })
+    assert(!plain.some((o) => o.type === 'power'))
+    const where = (list) => list.filter((o) => o.type !== 'power').map((o) => [o.type, o.x, o.y, o.z].join())
+    assert.deepEqual(where(more), where(plain))
+    for (const o of more) if (o.type === 'power') given.set(o.gives, (given.get(o.gives) ?? 0) + 1)
+  }
+  assert.deepEqual([...given.keys()].sort(), [...FOUND].sort())
 })
 
 test('fever charges are rare, gems rarer still, and neither is out of reach', () => {

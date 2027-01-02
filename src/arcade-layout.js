@@ -64,8 +64,12 @@ const HOOP = 17
 const GEM_ODDS = 0.0005
 // A Rainbow Fever charge is rare too, though not as rare as a Gem.
 const WILD_ODDS = 0.0008
+// A power to borrow for the rest of the throw. Only the Roblox game asks for
+// these (`finds`), since this version can't draw them.
+const POWER_ODDS = 0.06
+export const FOUND = ['rockets', 'charge', 'wings', 'wingmen']
 
-function spawn(objects, seed, row) {
+function spawn(objects, seed, row, finds) {
   const rng = randomStream(seed ^ Math.imul(row + 1, 0x85ebca6b))
   const base = row * ROW
   const hoop = route(seed, row)
@@ -113,6 +117,10 @@ function spawn(objects, seed, row) {
   }
   const luck = randomStream(seed ^ Math.imul(row + 1, 0x1b873593))
   if (row > 5 && luck() < WILD_ODDS) add('wild', side(luck) * (3 + luck() * 4), 7 + luck() * 4, -9, 2.2)
+  else if (finds && row > 3 && luck() < POWER_ODDS) {
+    add('power', side(luck) * (3 + luck() * 4), 7 + luck() * 4, -9, 2.2)
+    batch.at(-1).gives = FOUND[Math.floor(luck() * FOUND.length)]
+  }
   batch.sort((a, b) => a.z - b.z)
   batch.forEach((o, i) => {
     o.id = row * 16 + i + 1
@@ -124,7 +132,7 @@ export function populate(run) {
   const objects = (run.objects ??= [])
   const back = run.z - 24
   let row = Math.max(run.nextRow ?? 0, Math.floor(back / ROW))
-  while (row * ROW <= run.z + 195) spawn(objects, run.seed, row++)
+  while (row * ROW <= run.z + 195) spawn(objects, run.seed, row++, run.finds)
   run.nextRow = row
   let expired = 0
   while (expired < objects.length && objects[expired].z < back) expired++

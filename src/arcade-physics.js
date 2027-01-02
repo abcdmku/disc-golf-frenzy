@@ -60,6 +60,7 @@ export function createRun({
   gems = 0,
   fevers = 0,
   wormholes = 0,
+  finds = false,
 } = {}) {
   levels = Object.fromEntries(
     Object.entries(MAX_LEVELS).map(([id, max]) => [id, level(levels[id], max)]),
@@ -76,6 +77,7 @@ export function createRun({
     ride: id,
     stats,
     levels,
+    finds,
     powers,
     uses: {
       rockets: powers.rockets ?? 0,
@@ -184,7 +186,7 @@ function event(r, type, points = 0, object, extra) {
 
 function gadget(r, o) {
   const { type } = o
-  event(r, type, 125, o)
+  event(r, type, 125, o, o.gives)
   const pop = (up, forward) => {
     r.hot = false
     r.diving = false
@@ -212,6 +214,12 @@ function gadget(r, o) {
     case 'wild':
       r.fevers++
       r.feversFound++
+      break
+    case 'power':
+      // Borrowed for this throw: one level more, and one more use.
+      r.powers[o.gives] = Math.min(3, (r.powers[o.gives] ?? 0) + 1)
+      if (o.gives in r.uses) r.uses[o.gives]++
+      r.fuel = Math.min(100, r.fuel + 20)
       break
   }
 }
