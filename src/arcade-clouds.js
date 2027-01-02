@@ -11,7 +11,8 @@ const SHELF = 0,
   SPRAY = 1,
   ASH = 2,
   GAS = 3
-// n: how many per chunk, x: distance to either side, y: height, s: width.
+// n: how many per chunk, x: distance to either side, y: height, s: width,
+// flat: height as a fraction of width. Cumulus tiles 4 and 5 are tall.
 const AIR = {
   1: [
     {
@@ -80,78 +81,97 @@ const AIR = {
   5: [
     {
       bank: SHELF,
-      n: 0.62,
-      x: [14, 122],
-      y: [60, 94],
-      s: [140, 245],
-      lit: 0xcadce6,
-      shade: 0x081329,
-      thick: 0.97,
-      flat: 0.33,
+      n: 0.56,
+      x: [57, 145],
+      y: [63, 85],
+      s: [168, 242],
+      lit: 0xbedcee,
+      shade: 0x12263c,
+      thick: 0.94,
+      flat: 0.32,
     },
     {
       bank: SPRAY,
-      n: 1.35,
-      x: [28, 85],
+      n: 1.26,
+      x: [30, 84],
       y: [0, 0],
-      s: [25, 63],
+      s: [24, 49],
       lit: 0xf0ffff,
-      shade: 0x75a8b9,
-      thick: 0.82,
-      flat: 0.23,
+      shade: 0x83b8c8,
+      thick: 0.94,
+      flat: 0.29,
     },
   ],
   6: [
+    // A blue undercast, warm ridges at eye level and rising towers.
     {
-      n: 2.6,
-      x: [0, 170],
-      y: [-72, -43],
-      s: [60, 118],
-      lit: 0xfffaf0,
-      shade: 0x86a9ea,
-      thick: 1,
-      flat: 0.58,
+      n: 1.56,
+      x: [0, 108],
+      y: [-67, -56],
+      s: [97, 132],
+      lit: 0xffecdc,
+      shade: 0x6987bb,
+      thick: 0.94,
+      flat: 0.55,
     },
-    { n: 1.12, x: [48, 120], y: [-14, 24], s: [26, 64], lit: 0xffffff, shade: 0x8fb2f0, thick: 1 },
-    { n: 0.5, x: [78, 170], y: [20, 74], s: [50, 110], lit: 0xfff3df, shade: 0xb9a4dc, thick: 0.95 },
+    {
+      n: 0.87,
+      x: [54, 101],
+      y: [-24, -11],
+      s: [60, 98],
+      lit: 0xffefe0,
+      shade: 0x8498c1,
+      thick: 0.95,
+      flat: 0.67,
+    },
+    {
+      n: 0.38,
+      x: [85, 146],
+      y: [8, 36],
+      s: [62, 109],
+      lit: 0xffebd1,
+      shade: 0x788bb7,
+      thick: 0.9,
+      flat: 1.12,
+    },
   ],
   8: [
     {
       bank: ASH,
-      n: 0.4,
-      x: [64, 148],
-      y: [-58, 61],
+      n: 0.31,
+      x: [78, 148],
+      y: [-16, 16],
       s: [72, 158],
       lit: 0xb9723f,
       shade: 0x1c0d14,
-      thick: 0.32,
-      flat: 0.32,
+      thick: 0.28,
+      flat: 0.24,
     },
   ],
   9: [
     {
       bank: GAS,
-      n: 0.5,
-      x: [78, 160],
-      y: [-62, 66],
-      s: [126, 252],
-      lit: 0xff7fe0,
-      shade: 0x4b1297,
-      thick: 0.94,
-      glow: 1.8,
-      flat: 0.6,
+      n: 0.39,
+      x: [117, 163],
+      y: [-25, 24],
+      s: [137, 209],
+      lit: 0xff8dbd,
+      shade: 0x41187b,
+      thick: 0.81,
+      glow: 1.56,
+      flat: 0.76,
     },
     {
       bank: GAS,
-      n: 0.45,
-      x: [60, 146],
-      y: [-54, 62],
-      s: [95, 197],
-      lit: 0x6ff3ff,
-      shade: 0x1446a9,
-      thick: 0.86,
-      glow: 1.5,
-      flat: 0.54,
+      n: 0.32,
+      x: [66, 137],
+      y: [-18, 22],
+      s: [93, 147],
+      lit: 0x96f8ff,
+      shade: 0x20318d,
+      thick: 0.76,
+      glow: 1.4,
+      flat: 0.59,
     },
   ],
 }
@@ -206,20 +226,33 @@ export function createClouds(root, settings) {
         vec3 center = at.xyz;
         float pic = abs(at.w) - 1.;
         bank = step(6., pic);
+        body = form;
         if (pic >= 8. && pic < 10.) {
-          // Put the white crest on the same animated swell as the sea.
+          // Foam trails off in the troughs, then lifts and fans downwind
+          // as the actual wave below it crests (see groundAt in arcade-world).
           float x = center.x, z = center.z;
-          center.y = -7. + 3.2 * sin(z * .07 + time * 1.3 + x * .03) + 2.4 * sin(x * .09 - time * 1.1 + z * .04) + 1.2 * sin((x + z) * .19 + time * 2.) + form.y * .18;
+          float swell = 3.2 * sin(z * .07 + time * 1.3 + x * .03) + 2.4 * sin(x * .09 - time * 1.1 + z * .04) + 1.2 * sin((x + z) * .19 + time * 2.);
+          float crest = smoothstep(-2., 3.8, swell);
+          body.y *= .51 + .87 * crest;
+          body.z *= .3 + .7 * crest;
+          center.y = -7. + swell + body.y * .18;
         } else {
           center.xy += vec2(2. * sin(time * .1 + at.z), .8 * sin(time * .23 + at.x));
         }
         vec3 c = bent(center); vec4 v = viewMatrix * vec4(c, 1.); away = -v.z;
-        v.xy += position.xy * form.xy * .5; gl_Position = projectionMatrix * v;
+        v.xy += position.xy * body.xy * .5; gl_Position = projectionMatrix * v;
         own = position.xy; vec2 q = vec2(position.x * sign(at.w), -position.y) * .5 + .5;
         vec2 grid = mix(vec2(3., 2.), vec2(2., 4.), bank);
         pic -= bank * 6.;
         uv2 = (vec2(mod(pic, grid.x), floor(pic / grid.x)) + q) / grid; uv2.y = 1. - uv2.y;
-        bright = lit; dark = shade; body = form;
+        bright = lit; dark = shade;
+        if (bank < .5) {
+          // Warm upper rim, cool shadow below. Keep the direction of
+          // sunlight fixed even on mirrored atlas tiles.
+          float sun = .5 + .34 * position.y - .16 * position.x;
+          bright *= mix(vec3(.42,.52,.75), vec3(1.1,1.,.91), sun);
+          dark *= .63 + .54 * sun;
+        }
       }`,
     fragmentShader: `uniform sampler2D map, banks; uniform vec3 mist; uniform vec2 haze; uniform float time, flash; varying vec2 uv2, own; varying vec3 bright, dark; varying vec4 body; varying float away, bank;
       float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -233,7 +266,16 @@ export function createClouds(root, settings) {
         a *= 1. - smoothstep(.93, 1., max(abs(own.x), abs(own.y)));
         a *= smoothstep(6., 34., away) * (1. - smoothstep(${(reach * 0.72).toFixed(1)}, ${reach.toFixed(1)}, away));
         if (a < .01) discard;
-        float light = mix(smoothstep(.12, .98, dot(c.rgb, vec3(.3, .55, .15)) / max(c.a, .05)), c.r, bank);
+        float light = c.r;
+        if (bank < .5) {
+          // The atlas stores straight colour. Recover the middle greys
+          // without blowing out wisps by dividing them by their alpha.
+          float cloud = dot(c.rgb, vec3(.3, .55, .15));
+          float fleck = n - .5;
+          light = (.63 * cloud + .24 * sqrt(cloud)) * (.83 + .17 * own.y)
+                + .22 * fleck + .09 * (1. - c.a);
+          a *= clamp(.91 + .14 * n + .15 * own.y, .6, 1.);
+        }
         vec3 tone = mix(dark, bright, light) * body.w + flash * vec3(.5, .6, .8) * light;
         tone = mix(tone, mist, smoothstep(haze.x, haze.y * 1.35, away) * .8);
         gl_FragColor = vec4(tone, a);
@@ -262,29 +304,53 @@ export function createClouds(root, settings) {
       found.length = 0
       // Far ones first, so near clouds draw over them.
       for (let c = first + Math.ceil(reach / CHUNK); c >= first - 1; c--) {
-        const land = landAt(roadDepth((c + 0.5) * CHUNK, rate, warp))
+        const depth = roadDepth((c + 0.5) * CHUNK, rate, warp)
+        const land = landAt(depth)
+        const progress = depth - land
         for (const [k, r] of (AIR[land] ?? NOTHING).entries()) {
           const count = floor(r.n * (low ? 0.5 : 1) + dice(c, k, 1 + land))
           for (let i = 0; i < count; i++) {
             const q = (n) => dice(c * 3 + run.seed * 0.01, k * 17 + i, n + land * 5)
-            found.push({ r, q, z: (c + q(1)) * CHUNK, side: q(2) > 0.5 ? 1 : -1 })
+            const z = (c + q(1)) * CHUNK
+            let side = q(2) > 0.5 ? 1 : -1
+            let rise = 0
+            if (land === 6) {
+              // One side rises while the other opens out. Leave a window
+              // onto the pod at .37 and the two rays at .78.
+              if (k > 0 && progress < 0.41) side = 1
+              else if (k > 0 && progress > 0.51 && progress < 0.83) side = -1
+              rise = 9 * sin(z * 0.021 + side) + 5 * sin(z * 0.034)
+            } else if (land === 8) {
+              // The plane of dust tips over with the two debris fields.
+              rise = side * 34 * (1 - 2 * T.MathUtils.smoothstep(progress, 0.37, 0.61))
+            } else if (land === 9) {
+              // Sweeps of gas run between the three fans of crystal.
+              side = k ? -1 : 1
+              rise = side * 48 * sin(progress * 9.5 - 1.2)
+            }
+            found.push({ r, q, z, side, rise })
           }
         }
       }
       found.sort((a, b) => b.z - a.z)
       const count = Math.min(MAX, found.length)
       for (let i = 0; i < count; i++) {
-        const { r, q, z, side } = found[found.length - count + i]
+        const { r, q, z, side, rise } = found[found.length - count + i]
         const span = (range, n) => range[0] + (range[1] - range[0]) * q(n)
         const wide = span(r.s, 3)
         const bank = r.bank !== undefined
-        const pick = bank ? 6 + r.bank * 2 + floor(q(4) * 2) : floor(q(4) * 6)
-        const tall = wide * (r.flat ?? (pick > 3 ? 1.15 : pick > 1 ? 0.42 : 0.62))
+        const pick = bank
+          ? 6 + r.bank * 2 + floor(q(4) * 2)
+          : r.flat > 1
+            ? 4 + floor(q(4) * 2)
+            : floor(q(4) * 4)
+        const tall = wide * r.flat
         const width = wide * (!bank && pick > 3 ? 0.75 : 1)
         // Billboards are camera-facing. Leave room for half the image if
         // its height could cover the flight path from the chase camera.
-        const y = span(r.y, 7)
-        const clear = y - tall / 2 > 28 || y + tall / 2 < -4 ? 0 : width / 2 + 15
+        // Preserve the 15 m lane even after the 2 m wind excursion.
+        const y = span(r.y, 7) + rise
+        const clear = y - tall / 2 > 28 || y + tall / 2 < -4 ? 0 : width / 2 + 17
         at.setXYZW(i, side * Math.max(clear, span(r.x, 5)), y, -z, (pick + 1) * (q(9) > 0.5 ? 1 : -1))
         form.setXYZW(i, width, tall, r.thick, r.glow ?? 1)
         tone.setHex(r.lit).toArray(lit.array, i * 3)

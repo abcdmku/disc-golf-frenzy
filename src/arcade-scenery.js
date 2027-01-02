@@ -328,90 +328,101 @@ export const PLACES = [
   ],
   [
     // A needle, then a high cape and a low reef, with open water between.
-    stack(-0.15, 0, 69, 1.95),
-    skerry(-0.15, -20, 46, 38),
-    stack(0.49, -18, 118, 2.75),
-    stack(0.49, 19, 76, 1.33),
-    skerry(0.49, -33, 61, 61),
-    skerry(0.49, 46, 51, 31),
-    skerry(-0.85, -23, 70, 66),
-    skerry(-0.85, 15, 46, 29),
-    stack(-0.85, 42, 132, 1.31),
+    stack(-0.15, 0, 72, 2.18),
+    skerry(-0.15, -18, 56, 56),
+    {
+      model: 'coastal_cliff_02',
+      dress: 'wet',
+      site: 0.49,
+      x: [131, 137],
+      s: [168, 180],
+      tall: [1.23, 1.34],
+      face: true,
+      sink: 0.13,
+    },
+    stack(0.49, 19, 99, 2.55),
+    skerry(0.49, -43, 74, 69),
+    skerry(0.49, 40, 65, 55),
+    skerry(-0.83, -30, 82, 81),
+    skerry(-0.83, 7, 52, 42),
+    skerry(-0.83, 46, 40, 22),
   ],
   [
     // A whale and the two rays in its wake, followed by a smaller pair.
-    { model: 'whale', dress: 'sea', site: -0.37, x: [80, 94], s: [72, 84], y: [13, 25], swim: 1 },
+    { model: 'whale', dress: 'sea', site: -0.37, x: [94, 101], s: [87, 98], y: [21, 30], swim: 1 },
     {
       model: 'ray',
       dress: 'sea',
       site: -0.37,
-      along: -32,
-      x: [42, 48],
-      s: [14, 18],
-      y: [3, 7],
+      along: -31,
+      x: [44, 49],
+      s: [20, 23],
+      y: [5, 9],
       swim: 1.6,
     },
     {
       model: 'ray',
       dress: 'sea',
       site: -0.37,
-      along: -53,
-      x: [56, 62],
-      s: [10, 14],
-      y: [-5, 0],
+      along: -59,
+      x: [29, 34],
+      s: [12, 15],
+      y: [-8, -4],
       swim: 1.6,
     },
-    { model: 'ray', dress: 'sea', site: 0.78, x: [46, 52], s: [21, 25], y: [9, 16], swim: 1.6 },
+    { model: 'ray', dress: 'sea', site: 0.78, x: [58, 64], s: [26, 31], y: [12, 17], swim: 1.6 },
     {
       model: 'ray',
       dress: 'sea',
       site: 0.78,
-      along: 26,
-      x: [66, 75],
-      s: [16, 18],
-      y: [19, 26],
+      along: 39,
+      x: [99, 106],
+      s: [19, 23],
+      y: [35, 39],
       swim: 1.6,
     },
   ],
   [
-    // Seen in profile against the edge of the Earth.
-    { model: 'shuttle', dress: 'plain', glow: 0.4, site: -0.54, x: [94, 107], s: [62, 76], y: [24, 42] },
+    // A shuttle against Earth, then a smaller silhouette against the Moon.
+    { model: 'shuttle', dress: 'plain', glow: 0.4, site: -0.47, x: [104, 112], s: [87, 94], y: [7, 17] },
+    { model: 'cassini', dress: 'plain', glow: 0.3, site: 0.83, x: [64, 72], s: [33, 38], y: [17, 23] },
   ],
   [
-    fragment(1, -0.1, 0, 118, -27, 91),
-    fragment(6, -0.1, 37, 56, -6, 21),
-    fragment(4, -0.1, 54, 39, 2, 9),
+    // Cross two planes of debris. The fragments get smaller toward the track.
+    fragment(1, -0.13, 0, 139, -46, 131),
+    fragment(4, -0.13, 58, 68, -17, 36),
+    fragment(3, -0.13, 83, 41, -6, 12),
+    fragment(4, 0.36, -27, 38, 0, 10),
+    fragment(1, 0.36, 12, 62, 19, 27),
+    fragment(6, 0.36, 0, 146, 49, 143),
+    fragment(3, 0.36, 96, 206, 71, 49),
 
-    fragment(3, 0.34, 0, 95, 43, 72),
-    fragment(4, 0.34, -31, 48, 15, 27),
-    fragment(1, 0.34, -43, 32, 4, 8),
-    fragment(6, -0.34, -98, 65, -24, 32),
-
-    fragment(6, -0.55, 0, 119, 28, 118),
-    fragment(3, -0.55, 72, 59, 8, 28),
-
-    fragment(4, 0.75, 0, 52, -18, 37),
-    fragment(6, 0.75, 29, 77, -36, 16),
-    fragment(1, 0.75, -22, 34, -5, 11),
-
-    fragment(3, -0.91, 0, 135, 10, 107),
-    fragment(1, 0.91, 89, 81, -15, 53),
+    fragment(3, -0.61, -49, 186, 62, 51),
+    fragment(1, -0.61, 0, 111, 34, 111),
+    fragment(6, -0.61, 64, 57, 20, 26),
+    fragment(3, -0.61, 80, 39, 9, 9),
+    fragment(6, 0.84, 68, 39, 6, 12),
+    fragment(4, 0.84, 35, 65, -8, 29),
+    fragment(3, 0.84, -14, 137, -46, 111),
   ],
   [
-    fragment(6, 0.18, 0, 109, 12, 74, 'geode'),
-    fragment(1, 0.18, -33, 53, 29, 19, 'geode'),
-    fragment(1, -0.46, 0, 118, -26, 97, 'geode'),
-    fragment(6, -0.46, 36, 53, -8, 26, 'geode'),
-    fragment(1, -0.46, 53, 31, 3, 9, 'geode'),
-    fragment(6, 0.81, 0, 69, 21, 42, 'geode'),
+    // Three fans of amethyst, with a different lean in each.
+    crystal(1, 0.23, 126, -45, 150, 75),
+    crystal(6, 0.23, 126, -45, 99, 111),
+    crystal(1, 0.23, 126, -45, 53, 139),
+    crystal(6, -0.55, 130, 70, 123, -104),
+    crystal(1, -0.55, 130, 70, 96, -79),
+    crystal(1, -0.55, 130, 70, 57, -47),
+    crystal(1, 0.84, 97, -33, 102, 61),
+    crystal(6, 0.84, 97, -33, 59, 102),
   ],
   // The twisting track has the 4th Dimension to itself.
   [],
   [
-    fragment(4, -0.12, 0, 69, -10, 37, 'slate'),
-    fragment(3, -0.12, 43, 92, 11, 19, 'slate'),
-    fragment(1, -0.42, 0, 61, 13, 24, 'slate'),
-    fragment(6, -0.42, 27, 43, 5, 10, 'slate'),
+    fragment(4, -0.11, 0, 85, 22, 49, 'slate'),
+    fragment(3, -0.11, 49, 56, 16, 21, 'slate'),
+    fragment(1, 0.36, 0, 56, -6, 18, 'slate'),
+    fragment(6, 0.36, 30, 39, -11, 7, 'slate'),
   ],
 ]
 
@@ -449,6 +460,37 @@ function fragment(index, site, along, x, y, size, dress = 'moon') {
     y: [y - 3, y + 3],
     s: [size * 0.9, size * 1.1],
     spin: size > 32 ? 0.08 : 0.21,
+  }
+}
+function crystal(index, site, x, y, size, tilt) {
+  return {
+    model: 'moon_rock_0' + index,
+    dress: 'geode',
+    site,
+    x: [x, x],
+    y: [y, y],
+    s: [size * 0.96, size * 1.04],
+    tilt: T.MathUtils.degToRad(tilt),
+    facet: index === 1 ? [0.55, 0.54] : [0.34, 0.32],
+    tint: size > 80 ? [0xaba1ff, 0xffbcfb] : [0x81efff, 0xc4edff],
+  }
+}
+
+// A wing or flipper can span three chunks. Follow the bend with the
+// centre of the model so a steep climb doesn't shear its silhouette.
+function glide(material) {
+  const dressScan = material.onBeforeCompile
+  const key = material.customProgramCacheKey() + ':glide'
+  material.customProgramCacheKey = () => key
+  material.onBeforeCompile = (shader, gpu) => {
+    dressScan.call(material, shader, gpu)
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `mat4 frame = modelMatrix * instanceMatrix;
+       vec3 point = bent(frame[3].xyz) + mat3(frame) * transformed;
+       vec4 mvPosition = viewMatrix * vec4(point, 1.);
+       gl_Position = projectionMatrix * mvPosition;`,
+    )
   }
 }
 
@@ -579,11 +621,18 @@ export function createScenery(root, settings, stage) {
             const wear = new Map()
             const wrap = ({ geometry, source }) => {
               const leafy = leaf && source.name.startsWith('leaves')
-              if (!wear.has(source)) wear.set(source, dress(source, leafy ? leaf : look, glow))
+              if (!wear.has(source)) {
+                const material = dress(source, leafy ? leaf : look, glow)
+                if (land === 6 || land === 7) glide(material)
+                wear.set(source, material)
+              }
               return { geometry, material: wear.get(source), leaf: !leaf || leafy ? 'all' : 'bark' }
             }
             const shown = (parts) => parts.map(wrap).filter((p) => !only || p.leaf === 'all')
-            stock(key, shown(near), shown(far))
+            // The simplified orbiter loses most of its wingspan. This
+            // one-off flyby stays outside the normal near-LOD distance.
+            const full = shown(near)
+            stock(key, full, model === 'shuttle' ? full : shown(far))
           })
           .catch(missing)
       } else queue.push(model)
@@ -648,11 +697,14 @@ export function createScenery(root, settings, stage) {
 
   function stand(r, pool, at, side, z, q, bank = 0) {
     const s = r.s[0] + (r.s[1] - r.s[0]) * q(3)
-    const yaw = r.face ? -side * (PI / 2 - (r.band ? 0.12 + 0.25 * q(6) : 0.1 + 0.7 * q(6))) : q(6) * TAU
+    const cape = r.model === 'coastal_cliff_02'
+    const yaw = r.face
+      ? -side * (PI / 2 - (cape ? 0.21 : r.band ? 0.12 + 0.25 * q(6) : 0.1 + 0.7 * q(6)))
+      : q(6) * TAU
     const size = pool.extents
     const width = r.face
       ? abs(cos(yaw)) * size.x + abs(sin(yaw)) * size.z
-      : r.spin || r.swim || r.model === 'shuttle'
+      : Array.isArray(r.y)
         ? pool.radius
         : pool.footprint
     if (-z > edge + 18 + width * s && !r.face && !r.band) return
@@ -675,10 +727,17 @@ export function createScenery(root, settings, stage) {
       return
     }
     pose.position.set(x, y, -z)
-    // The NASA scan has its nose along +X and dorsal fin along +Z.
-    if (r.model === 'shuttle') pose.rotation.set(-1.22, 0.53, 0.17, 'YXZ')
-    else pose.rotation.set(0, yaw, 0, 'XYZ')
     pose.scale.setScalar(s)
+    // The NASA scan has its nose along +X and dorsal fin along +Z.
+    if (r.model === 'shuttle') pose.rotation.set(-0.29, 0.33, 0.5, 'YXZ')
+    else if (r.model === 'cassini') pose.rotation.set(0.9, -0.41, -0.45, 'YXZ')
+    else if (cape) pose.rotation.set(0, yaw, -0.19, 'YXZ')
+    else if (r.facet) {
+      // Push each shard along its own axis from the common root.
+      pose.rotation.set(yaw, (q(8) - 0.5) * 0.55, r.tilt, 'ZYX')
+      pose.translateX(0.35 * s)
+      pose.scale.set(s, s * r.facet[0], s * r.facet[1])
+    } else pose.rotation.set(0, yaw, 0, 'XYZ')
     if (r.tall) pose.scale.y *= r.tall[0] + (r.tall[1] - r.tall[0]) * q(8)
     place(pool.meshes, r, q(10))
     if (r === giant) canopy(x, y, z, pose.scale.y * 45.6, yaw, q(10))
@@ -760,8 +819,14 @@ export function createScenery(root, settings, stage) {
         pose.rotation.set(a + time * r.spin * (b / TAU - 0.3), b + time * r.spin * 0.7, c, 'XYZ')
       } else {
         const t = time * 0.5 * r.swim + a
+        const side = Math.sign(x)
         pose.position.y += s * 0.12 * sin(t)
-        pose.rotation.set(0.16 * sin(t + 1.4), -0.74 + 0.04 * cos(t), 0.14 * sin(1.8 * t + c), 'XYZ')
+        pose.rotation.set(
+          0.16 * sin(t + 1.4) - side * 0.13,
+          side * (0.58 + 0.08 * cos(t)),
+          side * 0.17 + 0.14 * sin(1.8 * t + c),
+          'XYZ',
+        )
       }
       pose.scale.setScalar(s)
       place(pool.meshes, r, shade)

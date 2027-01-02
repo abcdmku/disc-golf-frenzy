@@ -114,12 +114,6 @@ const skin = (deep) => `
     return texture(coat, vec3(uv, k)).rgb;
   }
 `
-// Skies are painted a shade richer than the tables say.
-const rich = (hex) => {
-  const c = new T.Color(hex),
-    hsl = c.getHSL({})
-  return c.setHSL(hsl.h, min(1, hsl.s * 1.35), hsl.l).getHex()
-}
 // What each hit sends across the ground.
 const WAVES = {
   bomb: 0xff5a1c,
@@ -133,7 +127,6 @@ const WAVES = {
   fever: 0xff4fd8,
   wild: 0xff4fd8,
 }
-const SKIES = LOOKS.map((l) => l.sky.map(rich))
 const colors = (key, i) => LOOKS.map((l) => new T.Color(i === undefined ? l[key] : l[key][i]))
 const level = (key) => LOOKS.map((l) => l[key] ?? 0)
 
@@ -175,7 +168,11 @@ export function createWorld(stage, settings = {}) {
     sunColor: { value: new T.Color() },
     sunAt: { value: new T.Vector3(-0.72, 0.42, -0.62).normalize() },
     clouds: { value: 0 },
+    cirrus: { value: 0 },
     stars: { value: 0 },
+    dust: { value: 0 },
+    limb: { value: new T.Vector4() },
+    planet: { value: 0 },
     aurora: { value: 0 },
     storm: { value: 0 },
     nebula: { value: 0 },
@@ -282,8 +279,8 @@ export function createWorld(stage, settings = {}) {
       fog: [48, 352],
     },
   }
-  const moods = LOOKS.map((land, i) =>
-    daylight[land.id] ? { ...land, ...daylight[land.id], day: 1 } : { ...land, sky: SKIES[i] },
+  const moods = LOOKS.map((land) =>
+    daylight[land.id] ? { ...land, ...daylight[land.id], day: 1 } : land,
   )
   look.ash = { value: 0 }
   look.day = { value: 0 }
@@ -298,14 +295,49 @@ export function createWorld(stage, settings = {}) {
       fragmentShader: `varying vec3 ray, sight;
         uniform vec3 top, middle, horizon, sunColor, sunAt, accent; uniform float surge, fever;
         uniform float time, clouds, stars, aurora, nebula, fold, hole, storm, flash, depth, aperture, aspect, ash, day;
+        uniform vec4 limb;
+        uniform float planet, dust, cirrus;
         uniform sampler2D disk, photon, streams;
         mat2 spin(float angle) {
           float s = sin(angle), c = cos(angle);
           return mat2(c,s,-s,c);
         }
         ${noise}
-        float star(vec2 p, float size) { vec2 i = floor(p); float h = hash(i); vec2 o = vec2(hash(i + 3.1), hash(i + 7.7)) * .6 + .2;
-          return step(.9, h) * smoothstep(size, 0., length(fract(p) - o)) * (.55 + .45 * sin(time * 3. + h * 90.)); }
+        // Preserve the energy of unresolved stars as the camera turns.
+        vec3 star(vec2 p, float size) {
+          vec2 cell = floor(p);
+          float seed = hash(cell);
+          vec2 offset = vec2(hash(cell + 3.1), hash(cell + 7.7));
+          vec2 q = fract(p) - (.2 + .6 * offset);
+          float width = max(size, .72 * length(fwidth(p)));
+          float dots = 1. - smoothstep(0., width, length(q));
+          float light = step(.87, seed) * dots * (size * size) / (width * width);
+          vec3 tint = mix(vec3(.5,.7,1.), vec3(1.,.8,.57), smoothstep(.34, .96, offset.x));
+          return tint * light * (.78 + .22 * sin(time * .83 + seed * 370.));
+        }
+        // The belt looks down the plane of the galaxy. Flying beyond it
+        // reveals a much larger, backlit wall of gas cut by dark lanes.
+        vec3 galaxy(vec2 uv) {
+          vec2 p = spin(-.32) * uv - vec2(.04 * depth, .085);
+          float swirl = fbm(p * 3.4 + 12.6);
+          vec2 q = p + vec2(.36,-.24) * (swirl - .5);
+          float field = fbm(q * vec2(4.8, 8.) + swirl);
+          float strands = ${low ? 'value(q * 35. + field * 2.)' : 'fbm(q * 18. + field * 2.)'};
+          float veil = field + .34 * (strands - .5);
+          float band = abs(q.y + .065 * (field - .5));
+          float centre = smoothstep(.06, .54, length(uv * vec2(.85,1.3)));
+          float core = exp(-5. * band);
+          vec3 silk = mix(vec3(.16,.13,.23), vec3(.96,.52,.2), core);
+          float dark = smoothstep(.38, .62, veil + .13 * core);
+          vec3 belt = silk * (.14 + .85 * core) * exp(-2.4 * band) * (1. - .94 * dark);
+          vec3 gas = mix(vec3(.035,.55,.76), vec3(.9,.125,.38), smoothstep(-.52,.46,uv.x+field-.5));
+          float shell = exp(-9. * abs(veil - .47));
+          float cavity = smoothstep(.32, .67, swirl);
+          vec3 cloud = gas * shell * (.24 + .71 * cavity) + vec3(.27,.1,.66) * (1. - dark) * .34;
+          cloud += vec3(1.,.72,.51) * (shell * shell) * cavity * smoothstep(.54,.84,strands);
+          cloud *= 1. - .84 * smoothstep(.48,.68,veil);
+          return (.15 + .85 * centre) * (dust * belt + nebula * cloud);
+        }
         // Soft glass, a narrow edge and a bright core. As a filament gets
         // narrower than a pixel, spread its light to suppress shimmer.
         float filament(float x) {
@@ -316,7 +348,7 @@ export function createWorld(stage, settings = {}) {
         }
         // Same refracting panes as the six sky faces in Roblox. Opposing
         // arcs turn slowly around a dark opening behind the next gate.
-        vec3 prism(vec3 d) {
+        vec3 prism(vec3 d, inout vec2 starlight) {
           float r = acos(clamp(-d.z, -1., 1.));
           float a = atan(d.y, d.x) + time * .027;
           float theta = a + .86 * r + .15 * sin(r * 5. + time * .09);
@@ -335,7 +367,11 @@ export function createWorld(stage, settings = {}) {
           vec3 caustic = vec3(.75, .0, .8) * fire + vec3(.15, 1.15, 1.4) * frost
             + vec3(.23, .12, .65) * halo + vec3(.47, .14, 1.) * violet
             + vec3(.0, 1., 1.) * fine + vec3(1.6, 1.1, .42) * flare + vec3(.72, .41, .055) * gold;
-          vec3 light = 1. - exp(-caustic * smoothstep(.085, .55, sin(r)));
+          // Let the stars bend through each pane. The centre stays clear
+          // for the disc even during the full turn of this road.
+          float outside = smoothstep(.085, .55, sin(r));
+          starlight += .026 * fold * outside * (d.xy * ripple + vec2(-d.y,d.x) * lobe);
+          vec3 light = 1. - exp(-caustic * outside);
           return vec3(.005, .002, .024) + light * light * .78;
         }
         // A narrow green lower edge with longer blue and violet rays
@@ -357,18 +393,38 @@ export function createWorld(stage, settings = {}) {
           vec3 c = mix(horizon, middle, smoothstep(-.02, .26, d.y));
           c = mix(c, top, smoothstep(.18, .8, d.y));
           vec2 flat2 = d.xz / max(.06, abs(d.y) + .12);
-          if (stars > 0. || fold > 0.) {
-            vec2 g = vec2(seam, asin(d.y)) * 34.;
-            float s = star(g, .12) + star(g * 2.3 + 9., .14) * .7 + star(g * .6 + 4., .07) * 1.6;
-            if (fold > 0.) c = mix(c, prism(d), fold);
-            c += vec3(.85, .92, 1.15) * s * (stars * smoothstep(-.3, .15, d.y + stars * .6 - .3) * 1.6 + .45 * fold);
+          vec2 uv = vec2(seam, 0.);
+          if (stars + fold + cirrus > 0.) uv.y = asin(clamp(d.y,-1.,1.));
+          if (dust + nebula > 0.) c += galaxy(uv);
+          // Work in units of the apparent diameter of the accretion disk.
+          // Both images share a single shadow as the camera turns into it.
+          float rise = smoothstep(10.7, 10.98, depth);
+          float plunge = smoothstep(10.94, 11.48, depth);
+          float enter = smoothstep(11.01, 11.4, depth);
+          vec2 orbit = vec2(0.);
+          if (rise > 0.) {
+            vec2 centre = mix(vec2(.51*aspect, .26), vec2(.045*sin(time*.26), .11+.042*cos(time*.28)), plunge);
+            float size = mix(.34 + .7*rise, 3.04 + .4*smoothstep(11.4, 13.8, depth), plunge);
+            size *= mix(.65, 1., smoothstep(.45, 1.4, aspect));
+            orbit = (sight.xy / max(.001,-sight.z * aperture) - centre) / size;
+            // Rays turn sharply near the photon sphere. The warped star
+            // field is fixed to the world outside this small lens.
+            uv -= orbit * (.051 * size * rise / max(.047, dot(orbit, orbit)));
           }
-          if (nebula > 0.) {
-            vec2 p = vec2(seam * 1.5, d.y * 2.4) + vec2(time * .006, 0.);
-            float w = fbm(p * 1.4 + fbm(p * 2.1 + 3.) * 1.6); float v = fbm(p * 2.6 - w * 1.2 + 8.);
-            vec3 gas = mix(vec3(.95, .18, .72), vec3(.1, .75, .95), smoothstep(.32, .68, v));
-            gas = mix(gas, vec3(1., .78, .35), smoothstep(.6, .82, w) * .8);
-            c += gas * pow(smoothstep(.3, .9, w), 1.6) * 1.5 * nebula;
+          if (stars > 0. || fold > 0.) {
+            if (fold > 0.) c = mix(c, prism(d, uv), fold);
+            vec2 g = uv * 34.;
+            vec3 s = star(g, .105) + star(g * 2.3 + 9., .125) * .63 + star(g * .6 + 4., .058) * 2.2;
+            c += s * (stars * smoothstep(-.3, .15, d.y + stars * .6 - .3) * 1.6 + .45 * fold);
+          }
+          if (planet > 0.) {
+            // Difference between the ray and the cone tangent to Earth.
+            // Using the real centre and radius keeps the twilight halo
+            // on the surface as the planet shrinks and falls away.
+            float height = abs(limb.w - dot(d, limb.xyz));
+            float lit = smoothstep(-.65,.4, dot(normalize(d - limb.xyz * limb.w), sunAt));
+            c += planet * (.15 + .85 * lit) * (vec3(.11,.46,1.) * exp(-height * 138.)
+               + vec3(.034,.12,.32) * exp(-height * 26.));
           }
           if (aurora > 0. && d.y > 0.) {
             c += aurora * (curtain(seam, d.y, time * .052)
@@ -377,7 +433,16 @@ export function createWorld(stage, settings = {}) {
           float away = acos(clamp(dot(d, sunAt), -1., 1.));
           float disc = 1.-smoothstep(.05 - .021*day, .062 - .028*day, away);
           float halo = exp(-away * 7.) * .38 + exp(-away * 2.2) * .12;
-          c += sunColor * (disc * 2.6 + halo) * (1. - fold) * (1.-.88*aurora);
+          c += sunColor * (disc * 2.6 + halo) * (1. - fold) * (1.-.88*aurora) * (1.-.93*storm);
+          if (cirrus > 0.) {
+            float height = max(d.y, 0.);
+            float ice = value(vec2(uv.x * 2., uv.y * 25. + uv.x * 4. + depth));
+            float ribbon = smoothstep(.25,.9,ice) * smoothstep(.12,.42,height);
+            c += cirrus * (vec3(.095,.076,.079) * ribbon
+               + vec3(.47,.22,.12) * exp(-away * 3.6)
+               + vec3(.19,.095,.034) * exp(-abs(d.y-.041)*19.));
+            c = mix(c, vec3(.14,.23,.49), cirrus * (1. - smoothstep(-.6, -.06, d.y)));
+          }
           if (clouds > 0. && d.y > -.02) {
             vec2 p = flat2 * .75 + vec2(time * .004, -depth * 1.5);
             float n = fbm(p * 1.25 + fbm(p * 2.5) * .5); float lit = fbm(p * 1.25 + sunAt.xz * .16);
@@ -393,46 +458,57 @@ export function createWorld(stage, settings = {}) {
             if (storm > 0.) {
               float heavy = smoothstep(.28, .66, n + .12 * lit);
               vec3 steel = mix(vec3(.24, .32, .41), vec3(.012, .023, .054), heavy);
-              steel += vec3(.10, .18, .23) * (1. - smoothstep(.025, .18, d.y));
+              steel += vec3(.075, .12, .16) * (1. - smoothstep(.025, .18, d.y));
+              steel += vec3(.48,.37,.25) * exp(-away * 3.4) * (1. - heavy);
               puff = mix(puff, steel, storm * .93);
             }
             c = mix(c, puff, cover * .94);
           }
-          if (d.z < 0. && hole + fold < .99) {
+          if (storm + cirrus > 0.) {
+            // Between the rain shafts a low sun breaks under the shelf.
+            vec2 gap = d.xy - sunAt.xy;
+            float shaft = atan(gap.x, -gap.y) * 18. + time * .025;
+            float rays = value(vec2(shaft, 4.1)) * (.36 + .64 * value(vec2(shaft * 3., 1.8)));
+            c += (storm + .72 * cirrus) * vec3(.62,.47,.28) * (.16 + rays)
+                * exp(-away * 2.8) * smoothstep(0.,.13,-gap.y) * smoothstep(-.04,.035,d.y);
+          }
+          if (d.z < 0. && day > 0.) {
             // A sunburst turning slowly behind the end of the road.
             vec2 v = d.xy / max(.05, -d.z) - vec2(0., .06); float r = length(v), a = atan(v.y, v.x) / 6.28318;
             float ray = pow(.5 + .5 * cos(6.28318 * (a * 11. + time * .05)), 1.6) * smoothstep(.02, .5, r);
-            c += (mix(sunColor, accent, .55) * ray * (.17 + .3 * surge) + mix(vec3(1.), accent, .5) * exp(-r * 7.) * (.04 + .12 * surge)) * (1. - fold) * (1. - hole) * (1. - storm) * (1. - .93*day);
+            c += (mix(sunColor, accent, .55) * ray * (.17 + .3 * surge) + mix(vec3(1.), accent, .5) * exp(-r * 7.) * (.04 + .12 * surge)) * .07 * day;
           }
           if (fever > 0.) {
             vec2 v = d.xy / max(.05, abs(d.z)) - vec2(0., .06); float r = length(v), a = atan(v.y, v.x) / 6.28318;
             vec3 glow = .5 + .5 * cos(6.28318 * (a * 2. + r * .35 - time * .3 + vec3(0., .33, .67))); float w = fract(a * 14. - time * .12);
             c = mix(c, glow * glow * (.34 + .42 * smoothstep(.0, .04, w) * smoothstep(.54, .5, w)), fever * .9 * (1. - .92 * (fold + hole)));
           }
-          c += vec3(.75, .85, 1.) * flash * (.35 + .5 * fbm(flat2 * 2.));
-          if (depth > 10.7 && sight.z < 0.) {
+          if (flash > 0.) c += vec3(.75, .85, 1.) * flash * (.35 + .5 * fbm(flat2 * 2.));
+          if (rise > 0.) {
             // The shadow sweeps over the camera. The accretion disk goes
             // edge-on, then fills the periphery with orbiting material.
-            float rise = smoothstep(10.7, 10.98, depth);
-            float plunge = smoothstep(10.94, 11.48, depth);
-            float enter = smoothstep(11.01, 11.40, depth);
-            vec2 centre = mix(vec2(.51*aspect, .26), vec2(.045*sin(time*.26), .11+.042*cos(time*.28)), plunge);
-            vec2 q = sight.xy / (-sight.z * aperture) - centre;
-            float size = mix(.34 + .7*rise, 2.84 + .23*smoothstep(11.4, 13.8, depth), plunge);
-            size *= mix(.65, 1., smoothstep(.45, 1.4, aspect));
+            float r = length(orbit);
+            float radius = mix(.245,.19,enter);
             if (enter < 1.) {
-              vec2 at = .5 + spin(.245 - .36*plunge) * q / (size * 2.);
+              vec2 at = .5 + spin(.245 - .36*plunge) * orbit * (.125 / radius);
               vec4 plasma = texture2D(disk, at);
-              c = mix(c, plasma.rgb * 1.3, plasma.a * smoothstep(.07, .37, at.x) * rise * (1.-enter));
+              float edge = smoothstep(0.,.12,min(at.x,1.-at.x));
+              c = mix(c, plasma.rgb * 1.26, plasma.a * edge * rise * (1.-enter));
             }
             if (enter > 0.) {
-              float r = length(q) / size;
-              float turn = .061*time + .22*plunge;
-              vec4 rim = texture2D(photon, .5 + spin(-turn) * q / size);
-              vec4 gas = texture2D(streams, .5 + spin(.135*time - .3*plunge + .23*sin(11.*r - time*.8)) * q / (size * (1.02+.04*sin(time*.48))));
-              c *= 1. - .88 * enter;
-              c = mix(c, rim.rgb, enter * rim.a * rim.a);
-              c += gas.rgb * gas.a * enter * .55;
+              float shear = exp(-12. * abs(r - radius));
+              float turn = .061*time + .22*plunge + .24*shear*sin(14.*r - .4*time);
+              vec4 rim = texture2D(photon, .5 + spin(-turn) * orbit * (.19 / radius));
+              vec4 gas = texture2D(streams, .5 + spin(.135*time - .3*plunge + .23*sin(11.*r - time*.8))
+                                  * orbit / (1.02+.04*sin(time*.48)));
+              // The approaching side is hot and white. The opposite side
+              // trails out into copper streamers. Preserve the dark centre.
+              float nearSide = smoothstep(-.32,.32,orbit.x + .38*orbit.y);
+              vec3 shift = mix(vec3(.88,.69,.6),vec3(1.03,1.1,1.24),nearSide);
+              float wall = smoothstep(radius-.05, radius-.006, r);
+              c *= mix(1., .15 * wall, enter);
+              c = mix(c, rim.rgb * shift, enter * rim.a * wall);
+              c += (gas.rgb * gas.a * .82 + vec3(.31,.19,.11) * shear * shear * shear) * enter * wall;
             }
           }
           gl_FragColor = vec4(c, 1.);
@@ -502,22 +578,27 @@ export function createWorld(stage, settings = {}) {
           vec2 p = spot.xz; float n = fbm(p * .07), wide = fbm(p * .021 + 7.);
           vec3 eye = cameraPosition - spot, up = normalize(hill);
           if (id == 5) { // Open sea: deep troughs, lit crests, torn foam.
-            vec2 q = p * .26; float t = time * .82, e = .22;
-            float r0 = fbm(q + vec2(t * .3, t)) + .6 * fbm(q * 2.3 - t);
-            bump = .95 * vec3(r0 - fbm(q + vec2(t * .3 + e, t)) - .6 * fbm(q * 2.3 - t + vec2(e, 0.)), 0., r0 - fbm(q + vec2(t * .3, t + e)) - .6 * fbm(q * 2.3 - t + vec2(0., e))) / e * .5;
-            // Smooth out subpixel ripples at speed. Foam gathers on high
-            // crests, leaving darker channels of calmer water in the troughs.
-            float detail = 1. - smoothstep(18., 78., length(eye));
-            bump *= .18 + .58 * detail;
-            float crest = smoothstep(-9., -1.6, spot.y);
-            float lace = fbm(p * .19 + vec2(time * .25, 0.));
-            float web = cracks(p * vec2(.13, .19) + lace * 1.6);
-            float froth = smoothstep(.68, 1.12, crest + (lace - .5) * .44);
-            float foam = smoothstep(.85, 1.16, crest + (lace - .45) * .62);
-            foam = clamp(foam + .72 * froth * (1. - smoothstep(.02, .27, web)) * detail, 0., 1.);
-            tone = mix(floorA[5], floorB[5], crest);
-            tone += vec3(.018, .105, .112) * crest * (.4 + mix(.7, r0, detail));
-            tone = mix(tone, c3, foam); gloss = mix(.19, .75, foam);
+            // Wind shears the small ripples along the face of the swell.
+            vec2 q = p * vec2(.17, .32) + vec2(.18, .79) * time;
+            float detail = 1. - smoothstep(18., 82., length(eye));
+            float wave = fbm(q);
+            bump.xz = (wave - vec2(fbm(q + vec2(.21, 0.)), fbm(q + vec2(0., .21)))) * (.24 + 1.38 * detail);
+            float crest = smoothstep(-9.8, -1.5, spot.y);
+            float face = smoothstep(-.36, .4, dot(up.xz, vec2(.42, .9)));
+            float lace = fbm(p * vec2(.15, .24) + vec2(.13, .41) * time + n);
+            float web = cracks(q * .62 + vec2(lace, n) * 2.);
+            float breakage = crest + (lace - .52) * .6 + (face - .5) * .21;
+            float foam = smoothstep(.84, 1.13, breakage);
+            foam += (1. - foam) * smoothstep(.49, .89, breakage) * (1. - smoothstep(.03, .26, web)) * detail;
+            // Peacock-green light comes through the backlit lip. Lower,
+            // darker faces pick up long blue reflections at grazing angles.
+            vec3 seaNormal = normalize(up + bump);
+            float rim = 1. - clamp(dot(seaNormal, normalize(eye)), 0., 1.);
+            tone = mix(floorA[5] * vec3(.46,.57,.76), floorB[5], crest * (.56 + .54 * face));
+            tone += vec3(.01,.27,.19) * crest * crest * face * (.54 + wave);
+            shine = vec3(.067,.135,.2) * rim * rim * (.46 + wide) * (1. - foam);
+            tone = mix(tone, c3, foam); gloss = mix(.22, .78, foam);
+            bump *= 1. - .7 * foam;
           } else {
             vec2 a = flatSkin[id], b = steepSkin[id]; vec2 uv = p / a.y;
             float s = smoothstep(.1, .34, 1. - up.y + (n - .5) * .2);
@@ -587,7 +668,7 @@ export function createWorld(stage, settings = {}) {
     shader.fragmentShader =
       `varying vec3 spot;
       ${place} ${noise} ${skin(!low)} ${party}
-      uniform vec3 accent; uniform float surge, chevrons; uniform vec3 roadA[${COUNT}], roadB[${COUNT}], roadC[${COUNT}]; uniform vec2 pathSkin[${COUNT}];
+      uniform vec3 accent; uniform float surge, chevrons, flash; uniform vec3 roadA[${COUNT}], roadB[${COUNT}], roadC[${COUNT}]; uniform vec2 pathSkin[${COUNT}];
       const vec3 X = vec3(1., 0., 0.), Y = vec3(0., 1., 0.), Z = vec3(0., 0., 1.);
       float line(float d, float w) { float e = fwidth(d); return 1. - smoothstep(w - e, w + e, abs(d)); }
       vec3 wheel(float h) { return .5 + .5 * cos(6.28318 * (h + vec3(0., .33, .67))); }
@@ -603,8 +684,17 @@ export function createWorld(stage, settings = {}) {
             vec2 uv = relief(p.yx / k.y, vec3(-eye.z, eye.y, eye.x), K, .3 / k.y);
             tone = lay(uv, K, 1., -Z, -X) * (.82 + .4 * n);
             if (id == 5) {
-              gloss = mix(.16, .6, smoothstep(.35, .6, n));
-              tone *= mix(.55, 1., gloss);
+              // Worn amber lines on wet timbers. Level pools reflect the
+              // storm light and soften the relief of the planks beneath.
+              float pool = 1. - smoothstep(.375, .48, n + .25 * (f - .5) + .16 * (1. - pit));
+              float chipped = smoothstep(.34, .61, f + .25 * (n - .25)) * smoothstep(.4, .86, pit);
+              float stripe = line(side - 11.85, .22) + line(side - 11.23, .077);
+              tone = mix(tone * vec3(.92,.78,.73), vec3(.8,.36,.047), min(1., stripe) * chipped);
+              tone *= (.94 - .39 * pool) * (1. - .34 * smoothstep(11., 14., side));
+              float grazing = 1. - clamp(normalize(eye).y, 0., 1.);
+              shine = vec3(.092,.19,.26) * pool * (.05 + grazing * grazing) * (.94 + 2. * flash);
+              gloss = mix(.57, .11, pool);
+              bump *= 1. - .88 * pool;
             } else {
               // The end joints sit over alternating joists between the logs.
               // Use the six uneven timbers of the scanned deck for the spacing.
@@ -626,7 +716,7 @@ export function createWorld(stage, settings = {}) {
               tone = mix(tone, moss * .75, smoothstep(.5, 1., shade + f * .42 - .21)) * (1. - .37 * shade);
             }
           }
-          else if (id < 10) { vec2 uv = vec2(p.x, -p.y) / k.y; tone = lay(relief(uv, eye, K, (id > 5 ? .12 : .5) / k.y), K, 1., X, -Z); if (id < 7) tone = mix(tone, texture(coat, vec3(mat2(.8, .6, -.6, .8) * uv * .29, K)).rgb, .3); }
+          else if (id < 9) { vec2 uv = vec2(p.x, -p.y) / k.y; tone = lay(relief(uv, eye, K, (id > 5 ? .12 : .5) / k.y), K, 1., X, -Z); if (id < 7) tone = mix(tone, texture(coat, vec3(mat2(.8, .6, -.6, .8) * uv * .29, K)).rgb, .3); }
           if (id == 0) {
             // Cross-cut fairway. Suppress the pattern before it aliases at distance.
             vec2 rows = sin((p.y + p.x * vec2(-.72, .72)) * .52359878);
@@ -654,10 +744,67 @@ export function createWorld(stage, settings = {}) {
             float hot = heat * (1. - smoothstep(.55, .88, pit)) * smoothstep(.27, .65, n);
             shine = c3 * (.06 * heat + hot * (1.28 + .36 * sin(time * 1.8 + n * 16.)));
           }
-          else if (id == 6) { float puff = fbm(p * .22 + vec2(0., time * .05)); tone = mix(vec3(.45, .6, .95), vec3(.86, .9, 1.), smoothstep(.3, .62, puff)) * (.8 + .2 * pit); shine = vec3(.05, .06, .09) + vec3(.22, .09, .03) * smoothstep(8., 14., side); bump *= .8; gloss = 1.; }
-          else if (id >= 7 && id < 10) { tone *= mix(vec3(.5), a * 9., .5) * (.8 + .4 * n); metal = .55; gloss = .38 + .3 * f;
-            float pulse = smoothstep(.0, .12, fract(p.y / 54.)) * smoothstep(.3, .12, fract(p.y / 54.));
-            shine = c3 * (line(side - 11.6, .12) * 1.3 + line(side - 4.6, .05) * .8 * step(.5, fract(p.y / 9.)) + pulse * line(side - 11.6, .5)); }
+          else if (id == 6) {
+            // Wisps sweep into the track from the sunlit banks.
+            float puff = fbm(vec2(side * .21, p.y * .086) + vec2(n, 1.3 * n + time * .056));
+            float edge = smoothstep(6., 14., side + 4. * (puff - .5));
+            float silver = smoothstep(.34, .68, puff + .19 * edge);
+            tone = mix(vec3(.29,.42,.82), vec3(.85,.89,1.), silver) * (.84 + .16 * pit);
+            shine = vec3(.055,.07,.115) + vec3(.31,.125,.047) * edge * silver;
+            shine += c3 * line(side - 11.5, .1) * (.19 + .52 * silver);
+            bump *= .49; gloss = 1.;
+          }
+          else if (id == 7 || id == 8) {
+            // Both runways use the same brushed steel underneath. Keep
+            // short, repeating details subdued at full flight speed.
+            float closeUp = (1. - smoothstep(25., 92., length(eye))) * (.61 + .39 * chevrons);
+            float slot = abs(mod(p.y, 24.) - 12.);
+            metal = .49; gloss = .31 + .27 * f;
+            tone *= mix(vec3(.42), a * 9., .5) * (.73 + .42 * n);
+            if (id == 7) {
+              // Chamfered flight deck panels bounding a recessed cyan inlay.
+              vec2 d = abs(vec2(side - 8.1, mod(p.y, 12.) - 6.));
+              float joint = max(max(d.x - 2.52, d.y - 5.9), (d.x + d.y - 7.28) * .7071);
+              float seal = line(joint, .097) * closeUp;
+              float lip = line(joint + .21, .064) * closeUp;
+              tone *= vec3(.86,1.04,1.32) * (1. - .7 * seal + .63 * lip);
+              float bay = smoothstep(4.55, 4.8, side) * (1. - smoothstep(5.12, 5.37, side));
+              tone *= 1. - .66 * bay;
+              float guide = line(side - 4.95, .083) * (1. - smoothstep(6., 7., slot));
+              float shoulder = 11.49 + .55 * smoothstep(6., 8., slot);
+              shine = c3 * (.35 * guide + .069 * bay + line(side - shoulder, .132) * .97);
+              shine += vec3(.55,.85,1.) * line(side - 11.53, .37) * (1. - smoothstep(.8, 1.3, slot)) * closeUp;
+            } else {
+              // Staggered honeycomb armour with recessed amber vents.
+              vec2 pitch = vec2(4., 6.9282);
+              vec2 u = mod(p, pitch) - pitch * .5, v = mod(p + pitch * .5, pitch) - pitch * .5;
+              vec2 tile = dot(u,u) < dot(v,v) ? u : v;
+              float gap = 2. - max(abs(tile.x), dot(abs(tile), vec2(.5,.8660254)));
+              float seam = (1. - smoothstep(.02,.124,gap)) * closeUp;
+              float rim = line(gap - .18, .046) * closeUp;
+              tone *= vec3(1.05,.89,.89) * (.95 - .65 * seam + .63 * rim);
+              float vent = line(side - 11.36, .62) * mix(.48, 1. - smoothstep(5., 6.5, slot), .32 + .68 * chevrons);
+              float grille = .72 + .28 * cos((p.y + .76 * side) * 3.14159) * closeUp;
+              shine = c3 * (vent * grille + line(side - 10.28,.087) * .61 + seam * smoothstep(6., 12., side) * .29);
+            }
+          }
+          else if (id == 9) {
+            // A dark river of dust, with filaments and bright knots following
+            // the same current. The centre stays clear behind pickups.
+            float drift = sin(p.y * .067 + .11 * time) + .64 * sin(p.y * .034 - .09 * time);
+            float bank = abs(p.x + drift + (n - .5) * 3.6);
+            float stream = smoothstep(2., 11., bank);
+            float gas = fbm(vec2(bank * .53, p.y * .051 + .027 * time) + n);
+            float dust = smoothstep(.25,.77, gas + .32 * (f - .5)) * (.15 + .85 * stream);
+            float filament = exp(-abs(bank - 9.8 + gas * 1.65) * 1.7);
+            vec3 dye = mix(vec3(.12,.057,.84), c3, smoothstep(.22,.74,n));
+            float glint = smoothstep(.72,.88,f) * (1. - smoothstep(24.,64.,length(eye)));
+            tone = mix(a,b,gas);
+            shine = dye * (.32 * dust + .24 * filament) + vec3(.49,.73,1.) * glint * stream;
+            float thread = abs(p.x - 1.15 * sin(p.y * .07853982)) - 11.3;
+            shine += mix(c3, vec3(.12,.7,1.), n) * line(thread,.115) * .72;
+            gloss = .43; metal = .2;
+          }
           else if (id == 10) { // Faceted glass reflecting the opposite edges of the sky.
             vec2 cell = vec2(p.y + p.x, p.y - p.x) / 26.;
             vec2 width = max(fwidth(cell), vec2(.0001));
@@ -669,13 +816,26 @@ export function createWorld(stage, settings = {}) {
             vec3 tint = mix(vec3(.83, .04, .73), c3, smoothstep(-12., 12., p.x));
             float edge = smoothstep(4., 14., side);
             tone = mix(a, b, shade) + tint * .06 * edge;
-            shine = tint * (.055 * shade + edge * .21 + cut * .23) + vec3(1., .62, .17) * line(side - 11.7, .08) * .62;
-            gloss = .26; metal = .32; }
-          else if (id == 11) { // Just the edges remain in the void.
+            // A second, displaced bevel picks up the colour of the other
+            // wall as the camera rolls. Only the outer facets catch it.
+            vec3 opposite = mix(c3, vec3(.83,.04,.73), smoothstep(-12.,12.,p.x));
+            float facet = .5 + .5 * cos(p.y * .18 + p.x * .47 + 3.1 * shade + time * .32);
+            float bevel = line(min(dist.x, dist.y) - .013, .003) * visible;
+            shine = tint * (.055 * shade + edge * .19 + cut * .35) + vec3(1., .62, .17) * line(side - 11.7, .08) * .62;
+            shine += opposite * edge * (.17 * bevel + .072 * facet * facet);
+            gloss = .24; metal = .36;
+          }
+          else if (id == 11) {
+            // Space between the streaks stays completely open to the disk.
             float t = fract(p.y / 42.);
             float trail = smoothstep(.0, .05, t) * (1. - smoothstep(.05, .43, t));
-            float mark = line(side - 13.1, .12) * trail;
-            tone = vec3(0.); shine = accent * mark * (.84 + surge); alpha = mark > .02 ? 1. : 0.; }
+            float inner = line(side - 12.36 - .34 * t, .066) * trail;
+            float outer = line(side - 13.1, .12) * trail;
+            vec3 blue = vec3(.31,.72,1.), gold = vec3(1.,.46,.145);
+            tone = vec3(0.);
+            shine = (p.x < 0. ? blue * outer + gold * inner : gold * outer + blue * inner) * (.94 + surge);
+            alpha = max(inner, outer) > .055 ? 1. : 0.;
+          }
           if (id < 11) {
             // Give the eye a fixed measure of speed. Surges brighten the
             // strips and arrows but their positions never move along the road.
@@ -797,7 +957,7 @@ export function createWorld(stage, settings = {}) {
     shader.fragmentShader =
       `varying vec3 spot, hill, wrap; varying float arc;
       ${place} ${noise} ${skin(false)}
-      uniform float fever; uniform vec3 railA[${COUNT}]; uniform float railGlow[${COUNT}]; uniform vec4 kerbSkin[${COUNT}];
+      uniform float fever, chevrons; uniform vec3 railA[${COUNT}]; uniform float railGlow[${COUNT}]; uniform vec4 kerbSkin[${COUNT}];
       vec3 wheel(float h) { return .5 + .5 * cos(6.28318 * (h + vec3(0., .33, .67))); }
       ` +
       shader.fragmentShader
@@ -810,12 +970,36 @@ export function createWorld(stage, settings = {}) {
           vec3 tone = wood ? lay(uv, int(k.x), 1., wrap, vec3(0., 0., -1.)) : lay(uv, int(k.x), 1., vec3(0., 0., 1.), wrap);
           tone *= .8 + .45 * n;
           if (id == 1) tone = mix(tone, texture(coat, vec3(spot.xz / 4., ${layer('moss')}.)).rgb, smoothstep(.55, .8, out3.y * .6 + n * .7));
-          if (id == 2) tone *= 1.25; if (id == 3) gloss = .7; if (id == 5) { gloss = .35; tone *= .7; }
+          if (id == 2) tone *= 1.25; if (id == 3) gloss = .7;
+          if (id == 5) {
+            float salt = smoothstep(.66, .94, .62 * out3.y + .65 * n);
+            tone = mix(tone * .64, vec3(.24,.26,.27), salt * .57);
+            gloss = .28 + .22 * salt;
+          }
           if (id == 4) { float hot = smoothstep(.62, .36, pit) * smoothstep(1.5, -.2, spot.y); shine = railA[4] * hot * 2.4 * (.8 + .3 * sin(time * 1.6 + n * 12.)); }
-          if (id == 6) { tone = mix(vec3(.5, .64, .96), vec3(.95, .93, .96), high); shine = vec3(.05, .06, .1) + vec3(.16, .07, .02) * max(0., out3.y); gloss = 1.; bump *= .45; }
-          if (fever > 0.) { vec3 dance = wheel((spot.z + along) * .02 + time * .8); tone = mix(tone, dance, fever * .8); shine += dance * fever * .4; }
-          if (id >= 7 && id < 10) { float strip = smoothstep(.5, .62, out3.y) * smoothstep(.2, .3, .5 - abs(fract(spot.z / 9.) - .5) + .18); metal = .6; gloss = .35; tone *= .8; shine = railA[id] * railGlow[id] * strip; }
+          if (id == 6) {
+            float lit = smoothstep(.1,.95, .48 * high + .47 * out3.y - .24 * out3.x + n * .34);
+            tone = mix(vec3(.34,.45,.86), vec3(.96,.91,.94), lit);
+            shine = vec3(.05,.06,.1) + mix(vec3(.17,.053,.093), vec3(.24,.13,.02), n) * lit;
+            gloss = 1.; bump *= .45;
+          }
+          if (id == 7 || id == 8) {
+            float strip = smoothstep(.5,.68,out3.y);
+            float slot = abs(mod(spot.z, 24.) - 12.);
+            float cut = id == 7 ? smoothstep(.45, .8, slot) : 1. - smoothstep(5., 6.5, slot);
+            metal = .6; gloss = .35; tone *= .72;
+            // As the posts pass more quickly, hold the guide light steady.
+            float guide = mix(id == 7 ? .92 : .48, cut, .24 + .76 * chevrons);
+            shine = railA[id] * railGlow[id] * strip * (.18 + .66 * guide);
+          }
+          if (id == 9) {
+            float dust = fbm(vec2(spot.z * .057 + time * .027, arc * .61) + .52 * n);
+            tone *= vec3(.21,.084,.54);
+            shine = mix(vec3(.064,.27,1.), railA[id], smoothstep(.25,.74,dust)) * (.21 + .76 * high);
+            bump *= .16;
+          }
           if (id == 10) { vec3 edge = spot.x > 0. ? railA[id] : vec3(.85, .025, .78); tone = edge * .19; shine = edge * (.15 + .84 * high); gloss = .26; metal = .4; }
+          if (fever > 0.) { vec3 dance = wheel((spot.z + along) * .02 + time * .8); tone = mix(tone, dance, fever * .8); shine += dance * fever * .4; }
           
           diffuseColor.rgb = tone * mix(1., pit, .85);`,
         )
@@ -840,6 +1024,31 @@ export function createWorld(stage, settings = {}) {
   })
 
   // --- Planets ---------------------------------------------------------------
+  // The Atlantic outlines from tools/assets/orbit.mjs in the Roblox build.
+  // Make one longitude/latitude mask. A coarser mip gives the continental
+  // shelves without another texture or an extra fetch at startup.
+  const atlas = document.createElement('canvas')
+  atlas.width = low ? 1024 : 2048
+  atlas.height = atlas.width / 2
+  const pen = atlas.getContext('2d')
+  pen.translate(atlas.width / 2, atlas.height / 2)
+  pen.scale(atlas.width / 360, -atlas.height / 180)
+  for (const coast of [
+    'M-168,70 -145,71 -134,69 -111,77 -95,73 -80,82 -64,67 -74,62 -81,64 -85,58 -96,59 -93,54 -81,52 -78,60 -69,58 -61,52 -56,51 -53,46 -61,48 -64,45 -70,43 -74,40 -77,34 -81,31 -80,25 -83,26 -84,30 -94,29 -97,23 -94,18 -91,21 -86,21 -89,17 -84,16 -82,10 -77,8 -81,7 -86,10 -90,14 -95,16 -104,19 -109,24 -114,31 -118,32 -124,41 -123,48 -131,54 -142,59 -155,55 -165,58Z',
+    'M-80,8 -72,12 -63,10 -59,7 -52,4 -49,0 -44,-2 -35,-6 -36,-10 -39,-15 -41,-22 -48,-25 -50,-30 -55,-35 -58,-35 -62,-41 -67,-46 -64,-54 -71,-55 -75,-46 -71,-33 -70,-18 -76,-14 -81,-4Z',
+    'M-17,14 -16,22 -12,26 -5,36 8,37 11,34 20,32 32,31 39,16 51,12 48,5 42,-2 40,-15 33,-20 35,-26 26,-34 18,-34 12,-20 13,-8 9,0 10,5 6,4 0,5 -9,4Z',
+    'M-9,36 -10,43 -2,44 -4,49 1,49 8,54 12,55 20,55 24,60 17,59 12,56 5,58 6,63 19,70 27,71 43,66 64,71 82,70 119,75 122,14 90,9 72,14 61,25 55,27 50,16 43,13 33,30 32,36 25,36 22,40 16,44 17,40 13,42 8,45 4,43 0,41 -3,37Z',
+    'M-52,59 -58,70 -72,78 -60,83 -28,84 -12,80 -21,70 -39,64Z',
+    'M-8,50 1,51 -2,56 -5,59 -7,57 -5,53Z',
+    'M-10,51 -6,52 -6,55 -10,54Z',
+    'M-24,63 -15,64 -14,66 -23,66Z',
+    'M-85,22 -79,23 -74,20 -78,20 -82,22Z',
+    'M-75,18 -69,18 -70,20 -74,20Z',
+    'M44,-17 50,-13 49,-23 44,-26Z',
+  ]) {
+    pen.fill(new Path2D(coast))
+  }
+  const continents = new T.CanvasTexture(atlas)
   // The Earth drops away below as you climb, then the Moon swings past.
   const globe = (code, glow) =>
     new T.Mesh(
@@ -848,10 +1057,15 @@ export function createWorld(stage, settings = {}) {
         uniforms: { ...look, shown: { value: 0 } },
         transparent: true,
         vertexShader: `varying vec3 n, v, at; varying mat3 turn; void main() { at = position; turn = mat3(modelMatrix) / length(modelMatrix[0].xyz); n = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); v = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
-        fragmentShader: `varying vec3 n, v, at; varying mat3 turn; uniform vec3 sunAt; uniform float time, shown;
+        fragmentShader: `varying vec3 n, v, at; varying mat3 turn; uniform float time, shown, depth;
+          uniform vec4 limb;
+          uniform sampler2D continents;
+          const vec3 sunAt = vec3(-.746, .52, .416);
           ${noise}
           float ball(vec3 p) { vec3 w = pow(abs(normalize(p)), vec3(4.)); w /= w.x + w.y + w.z; return fbm(p.yz + 3.) * w.x + fbm(p.zx + 11.) * w.y + fbm(p.xy + 23.) * w.z; }
-          void main() { vec3 s = normalize(at);  float day = smoothstep(-.12, .45, dot(normalize(n), sunAt)); vec3 c; float rim = pow(1. - max(0., dot(normalize(n), normalize(v))), 3.);
+          void main() { vec3 s = normalize(at); float incidence = dot(normalize(n), sunAt);
+            float day = smoothstep(-.12, .45, incidence); vec3 c;
+            float rim = pow(1. - clamp(dot(normalize(n), normalize(v)), 0., 1.), 3.);
             ${code}
             c += ${glow} * rim * (.25 + day);
             gl_FragColor = vec4(c, shown);
@@ -861,15 +1075,46 @@ export function createWorld(stage, settings = {}) {
       }),
     )
   const home = globe(
-    `float land = smoothstep(.5, .55, ball(s * 1.9)); float high = ball(s * 7.); vec3 sea = mix(vec3(.01, .07, .25), vec3(.02, .24, .5), ball(s * 5.));
-     vec3 soil = mix(vec3(.08, .24, .05), vec3(.45, .34, .16), smoothstep(.4, .62, high)); soil = mix(soil, vec3(.92), smoothstep(.8, .92, abs(s.y)));
-     c = mix(sea, soil, land); float cloud = smoothstep(.5, .7, ball(s * 3.4 + vec3(time * .004, 0., 0.) + ball(s * 8.) * .5)); c = mix(c, vec3(.96), cloud * .9);
-     vec3 lights = vec3(1., .7, .3) * land * smoothstep(.6, .72, ball(s * 46.)) * 1.3; c = c * (day * 1.5 + .015) + lights * (1. - day) * (1. - cloud);`,
-    'vec3(.25, .6, 1.5)',
+    `// Correct the foreshortening of the visible cap just above the Earth.
+     vec2 xy = s.xy / mix(limb.w, 1., .06);
+     vec3 face = vec3(xy, sqrt(max(0.,1. - dot(xy,xy))));
+     float depart = smoothstep(7.66,8.86,depth);
+     incidence = dot(face, normalize(vec3(sunAt.xy, .416 - .97 * depart)));
+     day = smoothstep(-.112,.2,incidence);
+     float lat = asin(clamp(face.y*.97134 + face.z*.2377, -1., 1.));
+     float lon = atan(face.x, face.z*.97134 - face.y*.2377) - .46 + .12 * (depth - 7.);
+     vec2 uv = vec2(lon * .159155, lat * .31831) + .5;
+     vec2 rough = vec2(fbm(xy*22.),fbm(xy*25.+5.7))-.5;
+     uv += vec2(.014,.024) * rough;
+     float land = smoothstep(.32,.69,texture2D(continents,uv).a + .21*rough.x);
+     float shelf = smoothstep(.02,.55,textureLod(continents,uv,${low ? '3.' : '4.'}).a);
+     vec3 sea = mix(vec3(.009,.063,.29), vec3(.012,.37,.48), shelf);
+     float sand = smoothstep(.22,.36,abs(lat) + rough.x*.24) * (1.-smoothstep(.41,.64,abs(lat)+rough.y*.22));
+     vec3 soil = mix(vec3(.104,.282,.12),vec3(.52,.39,.19),sand) * (1. + .7 * rough.y);
+     c = mix(mix(sea,soil,land),vec3(.91,.95,1.),smoothstep(1.13,1.36,abs(lat)+.14*rough.x));
+     float gleam = pow(max(0.,dot(face,vec3(-.51,.32,.798))),104.);
+     c += vec3(.43,.54,.65) * gleam * (1.-land);
+     // A spiral front over the western Atlantic, with an eye at its core.
+     vec2 air = xy + vec2(.23,-.14)*(1.-face.z) + vec2(time*.004,0.);
+     vec2 wind = air - vec2(-.42,.19);
+     float eye = length(wind);
+     float angle = 4.7 * pow(max(0.,1.-eye/.2),2.);
+     float ca = cos(angle), sa = sin(angle);
+     air += mat2(ca-1.,sa,-sa,ca-1.) * wind;
+     float curl = fbm(air*6.)-.5;
+     float cloud = fbm(air*vec2(12.,20.) + curl*1.73 + rough*.48);
+     float cover = smoothstep(.46,.73,cloud+.14*curl+.19*(1.-smoothstep(.02,.12,eye))) * smoothstep(.006,.019,eye);
+     c = mix(c, vec3(.93,.96,1.), cover);
+     float towns = smoothstep(.55,.77,fbm(xy*78.));
+     vec3 lights = vec3(1.,.62,.28) * towns * land * (1.-sand*.76);
+     vec3 twilight = vec3(1.,.34,.083) * exp(-abs(incidence)*20.) * (.047 + .18*rim);
+     c = c * (.019 + day * (.75+.56*max(0.,incidence))) + twilight + lights * (1.-day) * (1.-cover);`,
+    'vec3(.14,.44,.96)',
   )
+  home.material.uniforms.continents = { value: continents }
   const moon = globe(
     `float bowl = 0., bright = 0.; vec3 tip = vec3(0.);
-     for (int o = 0; o < 4; o++) {
+     for (int o = 0; o < ${low ? 2 : 4}; o++) {
        float size = 2.2 * pow(2.1, float(o)); vec3 q = s * size + float(o) * 7.3, i = floor(q);
        for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
          vec3 g = i + vec3(x, y, z); vec3 h = vec3(hash(g.xy + g.z * 3.1), hash(g.yz + g.x * 5.7), hash(g.zx + g.y * 2.3)); if (h.x > .62) continue;
@@ -935,6 +1180,7 @@ export function createWorld(stage, settings = {}) {
     to = new T.Color(),
     glow = new T.Color()
   const direction = new T.Vector3()
+  const toSun = new T.Vector3(0.24, -0.08, -0.23)
   function update(frame) {
     const { run, clock, camera } = frame
     const time = (look.time.value = settings.reduced ? 0 : clock)
@@ -988,7 +1234,8 @@ export function createWorld(stage, settings = {}) {
     look.ash.value = num('ash')
     look.day.value = num('day')
     mix(a.sun, b.sun, look.sunColor.value)
-    for (const key of ['clouds', 'stars', 'aurora', 'nebula', 'fold', 'hole']) look[key].value = num(key)
+    for (const key of ['clouds', 'cirrus', 'stars', 'aurora', 'dust', 'nebula', 'fold', 'hole'])
+      look[key].value = num(key)
     // One distant flash behind the cloud bank every five seconds.
     const beat = time % 5
     const storm = (look.storm.value = num('bolts'))
@@ -1007,6 +1254,7 @@ export function createWorld(stage, settings = {}) {
     direction.set(-0.72, 0.85 - day * 0.26, 0.5 - day * 0.83).normalize()
     look.sunAt.value
       .set(-0.72 + day * 0.24, 0.42 - day * 0.16 - 0.16 * look.ash.value, -0.62 - day * 0.23)
+      .addScaledVector(toSun, storm + look.cirrus.value)
       .normalize()
     if (look.fever.value > 0.01) glow.lerp(to.setHSL((time * 0.4) % 1, 1, 0.62), 0.6 * look.fever.value)
     stage.light(z, direction, glow, num('power') + strike * 3, num('canopy'))
@@ -1043,6 +1291,7 @@ export function createWorld(stage, settings = {}) {
     }
     const climb = depth - 6.55
     show(home, smoothstep(climb, 0, 0.5) * (1 - smoothstep(depth, 8.6, 9)))
+    look.planet.value = home.visible ? home.material.uniforms.shown.value : 0
     if (home.visible) {
       const away = smoothstep(climb, 0, 2.4)
       home.scale.setScalar(lerp(2250, 760, away))
@@ -1051,7 +1300,11 @@ export function createWorld(stage, settings = {}) {
         camera.position.y - lerp(1900, 900, away),
         camera.position.z - lerp(2300, 2700, away),
       )
-      home.rotation.set(0.5, time * 0.008 + 1.2, 0.2)
+      home.lookAt(camera.position)
+      direction.subVectors(home.position, camera.position)
+      const ratio = home.scale.x / direction.length()
+      direction.normalize()
+      look.limb.value.set(direction.x, direction.y, direction.z, Math.sqrt(1 - ratio * ratio))
     }
     const pass = depth - 7.15
     show(moon, smoothstep(pass, 0, 0.25) * (1 - smoothstep(pass, 1, 1.25)))
@@ -1078,6 +1331,7 @@ export function createWorld(stage, settings = {}) {
       surfaces.dispose()
       clouds.dispose()
       horizon.dispose()
+      continents.dispose()
       photon.dispose()
       streams.dispose()
       magma.dispose()

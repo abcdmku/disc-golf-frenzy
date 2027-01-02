@@ -18,7 +18,9 @@ function prepare(shot) {
     powers: shot.powers,
     gems: 9,
   })
-  const z = shot.z ?? 0
+  // A depth-only shot should be on the actual stretch of road that leads
+  // here. An explicit z can still stage the same scene after a wormhole.
+  const z = shot.z ?? (shot.depth == null ? 0 : (effort(shot.depth) * SPAN) / run.rate)
   const ready = shot.ready || shot.phase === 'charging' || (!z && !shot.phase)
   if (!ready) {
     const speed = shot.speed ?? 34
