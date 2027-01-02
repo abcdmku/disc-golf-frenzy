@@ -53,7 +53,7 @@ test('gates remain steerable, split routes stay clear and pickups do not overlap
           assert(Math.abs(main.x - last.x) <= 6)
         } else {
           assert.equal(main.x, 0)
-          assert.equal(main.y, 8)
+          assert.equal(main.y, 9)
           assert(main.r >= 4)
         }
         last = main
@@ -88,7 +88,7 @@ test('each gap holds one toy, apart from the opening runway that catches every l
       for (const o of populate(run)) if (!['hoop', 'coin', 'wild'].includes(o.type)) seen.set(o.id, o)
     const rows = Map.groupBy(seen.values(), (o) => o.row)
     for (const [row, toys] of rows) {
-      if (row === 2 || row === 3) assert(toys.every((o) => o.type === 'trampoline' && Math.abs(o.x) < 1))
+      if (row >= 2 && row <= 4) assert(toys.every((o) => o.type === 'trampoline' && Math.abs(o.x) < 1))
       else assert.equal(toys.length, 1)
     }
   }

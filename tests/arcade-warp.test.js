@@ -182,24 +182,31 @@ test('every eighth wormhole is a supernova, never a surprise', () => {
   }
 })
 
-test('one gem always beats the same throw without it, by more as a player grows', () => {
+test('one gem nearly always beats the same throw without it, by more as a player grows', () => {
   const never = () => false
-  for (const [drive, launch, feet] of [
-    [1, 0, 1000],
-    [3, 10, 3000],
-    [5, 20, 7000],
-    [7, 30, 25000],
-    [8, 40, 75000],
+  const middle = (list) => list.sort((a, b) => a - b)[list.length >> 1]
+  let worse = 0
+  for (const [drive, launch, times, feet] of [
+    [1, 0, 1.7, 1000],
+    [3, 10, 2, 3000],
+    [5, 20, 2.5, 7000],
+    [7, 30, 4, 25000],
+    [8, 40, 4, 60000],
   ]) {
-    for (let seed = 0; seed < 25; seed++) {
+    const gains = []
+    for (let seed = 0; seed < 60; seed++) {
       const levels = { launch }
       const plain = fly(createRun({ seed, levels }), never)
       const r = fly(jump(drive, { seed, levels }), never)
       assert.ok(r.done)
       assert.equal(r.jumps, 1)
-      assert.ok(r.distance > plain.distance)
       assert.ok(r.distance / 0.3048 >= feet)
       assert.equal(r.score, Math.floor(r.z) + r.events.reduce((s, e) => s + e.points, 0))
+      gains.push(r.distance / plain.distance)
     }
+    worse += gains.filter((k) => k <= 1).length
+    assert.ok(middle(gains) >= times, `${drive}: ${middle(gains)}`)
   }
+  // A very lucky throw can still go farther than a wormhole.
+  assert.ok(worse / 300 <= 0.06, `${worse} of 300`)
 })

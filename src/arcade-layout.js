@@ -31,9 +31,9 @@ function route(seed, row) {
     // The first hoop follows a normal full-charge flight and the next
     // ones teach steering, one at a time.
     return [
-      { x: 0, y: 8, r: 4.3 },
-      { x: dir * (1 + rng()), y: 9, r: 4.2 },
-      { x: dir * (2.2 + rng()), y: 10, r: 4.2 },
+      { x: 0, y: 9, r: 4.3 },
+      { x: dir * (1 + rng()), y: 13, r: 4.3 },
+      { x: dir * (2.2 + rng()), y: 11, r: 4.2 },
       { x: dir * 1.6, y: 10, r: 4.3 },
     ][beat]
   }
@@ -69,6 +69,8 @@ const WILD_ODDS = 0.0008
 const POWER_ODDS = 0.06
 export const FOUND = ['rockets', 'charge', 'wings', 'wingmen']
 
+const RUNWAY = { 2: [13.5], 3: [-8, 6.5], 4: [-15, -3.5, 8] }
+
 function spawn(objects, seed, row, finds) {
   const rng = randomStream(seed ^ Math.imul(row + 1, 0x85ebca6b))
   const base = row * ROW
@@ -79,10 +81,10 @@ function spawn(objects, seed, row, finds) {
   add('hoop', hoop.x, hoop.y, HOOP, hoop.r)
   if (hoop.wing) add('hoop', ...hoop.wing, HOOP, 3.7)
 
-  if (row === 2 || row === 3) {
-    // A runway of trampolines under the opening hoops. Every launch upgrade
-    // lands farther out, so the line is long enough to catch all of them.
-    for (const z of row === 2 ? [-1, 13.5] : [-8, 6.5]) add('trampoline', side(rng) * 0.6, 1.2, z, 3.2)
+  if (RUNWAY[row]) {
+    // A runway of trampolines where the opening throw comes down. Every launch
+    // upgrade lands farther out, so it's long enough to catch all of them.
+    for (const z of RUNWAY[row]) add('trampoline', side(rng) * 0.6, 1.2, z, 3.2)
   } else if (row) {
     const dir = side(rng)
     const z = -2 + rng() * 4

@@ -30,8 +30,10 @@ function launch({ levels, stats, flick }, angle, aim, power) {
   power = clamp(power, 0, 1)
   angle = clamp(angle, 8, 46)
   aim = clamp(aim, -16, 16)
+  // Your own arm is the strongest push of the early game. Pads and poppers
+  // start below it, and bounce upgrades raise them past it.
   const speed =
-    (32.7 + levels.launch * 0.32 + (stats.speed - 5) * 1.1) *
+    (44 + levels.launch * 0.14 + (stats.speed - 5) * 1.1) *
     (0.65 + 0.35 * power) *
     (1 + 0.06 * clamp(flick, 0, 1))
   const flat = speed * Math.cos(angle * RAD)
@@ -196,15 +198,15 @@ function gadget(r, o) {
   }
   switch (type) {
     case 'bomb':
-      pop(17.5, 9)
+      pop(14 + 0.6 * rebound(r), 6)
       break
     case 'trampoline':
-      pop(21 + 0.225 * rebound(r), 6)
+      pop(15 + 0.7 * rebound(r), 4)
       break
     case 'rocket':
-      r.rocket = 1.1
+      r.rocket = 0.9
       r.fuel = Math.min(100, r.fuel + 8)
-      pop(6, 7)
+      pop(6, 5)
       break
     case 'gem':
       r.gems++
@@ -232,7 +234,7 @@ function thread(r, o) {
   if (r.fever) r.fever += FEVER.hoop
   r.diveCooldown = 0
   r.fuel = Math.min(100, r.fuel + 11)
-  r.vz += 2.6
+  r.vz += 2.3
   if (!r.diving && !r.fever) r.vy += Math.min(4, Math.max(0, 3 - r.vy * 0.16))
   if (r.grounded) {
     r.grounded = false
@@ -438,8 +440,8 @@ function surface(r) {
     r.vy = 14.5 + spring * 0.14
     r.vz *= Math.min(1, 0.82 + 0.016 * spring)
   } else if (skip) {
-    r.vy = Math.max(impact * 0.8, 20 + spring * 0.25)
-    r.vz += 3
+    r.vy = Math.max(impact * 0.7, 14 + spring * 0.7)
+    r.vz += 2
   } else {
     r.vy = impact * (0.53 + 0.0125 * spring)
     r.vz *= Math.min(0.96, 0.76 + 0.0125 * spring)
@@ -510,7 +512,7 @@ export function stepRun(r, { steer = 0, boost = false, dive = false, use = null 
     // Increasing resistance naturally closes long runs. Upgraded launch
     // pressure carries farther into the headwind. At the end, a trickle
     // of forward glide lets even a spent rider descend into a final skip.
-    const headwind = Math.max(0, r.z - 80) / (140 + 2.4 * r.levels.launch)
+    const headwind = Math.max(0, r.z - 80) / (170 + 3.4 * r.levels.launch)
     // Very long flights meet a wall of air, so skill alone can't skip weeks.
     const wall = Math.max(0, r.z - 1300) / 150
     const drag = 0.026 * r.vz + 0.0011 * square(r.vz) + headwind + wall

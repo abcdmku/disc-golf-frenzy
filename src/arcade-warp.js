@@ -55,7 +55,7 @@ export function openGate(r) {
 // can't be missed and never wastes the gem.
 export function approachGate(r) {
   const g = r.gate
-  r.vz = Math.max(r.vz, 34)
+  r.vz = Math.max(r.vz, 41)
   const left = Math.max(1 / 120, (g.z - r.z) / r.vz)
   const pull = Math.min(1, 0.05 + ((r.z - g.from) / (g.z - g.from)) ** 2)
   r.vx += ((g.x - r.x) / left - r.vx) * pull
@@ -102,7 +102,9 @@ export function travelWarp(r, dt, boost) {
   r.warp = null
   r.vz = Math.min(r.speedLimit, r.vz + 2 + w.tier * 0.32 + (w.extra ? 3 : 0))
   r.vx *= 0.3
-  r.vy = Math.min(4, 6 - r.y * 0.36)
+  // Out of the far end like a fresh throw, skip shot and all.
+  r.vy = Math.max(4, 15 - r.y * 0.7)
+  r.hot = true
   r.fuel = Math.min(100, r.fuel + (w.extra ? 10 : 4))
   return depth
 }
