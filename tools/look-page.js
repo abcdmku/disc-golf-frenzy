@@ -2,7 +2,7 @@
 import * as T from 'three'
 import { createStage } from '../src/arcade-look.js'
 import { createRun, stepRun } from '../src/arcade-physics.js'
-import { SPAN, landAt, metresAt } from '../src/arcade-journey.js'
+import { SPAN, depthAt, effort, landAt, metresAt, stretch } from '../src/arcade-journey.js'
 import { populate } from '../src/arcade-layout.js'
 import { fresh } from '../src/save.js'
 
@@ -31,8 +31,9 @@ function prepare(shot) {
       vz: speed,
       time: 1 + z / speed,
     })
-    run.depth = shot.depth ?? (z * run.rate) / SPAN
-    run.warpDepth = run.depth - (z * run.rate) / SPAN
+    run.depth = shot.depth ?? depthAt(z, run.rate, 0)
+    run.warpDepth = shot.depth == null ? 0 : effort(run.depth) - (z * run.rate) / SPAN
+    run.speed = speed * stretch(z, run.rate, run.warpDepth)
     run.distance = metresAt(run.depth)
     run.combo = shot.hoops ?? 0
     populate(run)

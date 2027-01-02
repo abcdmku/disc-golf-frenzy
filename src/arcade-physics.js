@@ -2,7 +2,7 @@ import { approachGate, enterGate, openGate, travelWarp } from './arcade-warp.js'
 import { populate } from './arcade-layout.js'
 import { discById } from './arcade-discs.js'
 import { POWERS } from './arcade-powers.js'
-import { SPAN, metresAt } from './arcade-journey.js'
+import { depthAt, project, metresAt } from './arcade-journey.js'
 
 // All distances in metres, forward is positive Z. The renderer and wall clock
 // never enter the run, so a seed and input tape reproduce the same stunts.
@@ -11,11 +11,10 @@ const RAD = Math.PI / 180
 const GROUND = 0.65
 const LANE = 13
 // Rainbow Fever: seconds it lasts, seconds each hoop adds, and the extra pace.
-export const FEVER = { time: 6, hoop: 0.1, pace: 8 }
+export const FEVER = { time: 4.5, hoop: 0.08, pace: 8 }
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi))
 const square = (x) => x * x
-// Throw Power is the long climb. Every level crosses the lands a little
-// faster, and every fourth one also leaves your hand visibly harder.
+// Each upgrade covers more track per second and more of the journey per throw.
 export const MAX_LEVELS = { launch: 40, bounce: 10, boost: 10, magnet: 10 }
 export const rateAt = (launch) => 1 + 0.11 * launch
 const level = (n, max) => clamp(Math.trunc(n || 0), 0, max)
@@ -36,7 +35,8 @@ function launch({ levels, stats, flick }, angle, aim, power) {
     (44 + levels.launch * 0.14 + (stats.speed - 5) * 1.1) *
     (0.65 + 0.35 * power) *
     (1 + 0.06 * clamp(flick, 0, 1))
-  const flat = speed * Math.cos(angle * RAD)
+  // Extra drive goes into the release, without slamming into the ceiling.
+  const flat = speed * Math.cos(angle * RAD) * (1 + levels.launch / 160)
   return {
     power,
     angle,
@@ -123,6 +123,7 @@ export function createRun({
     combo: 0,
     maxCombo: 0,
     comboTime: 0,
+    recovering: false,
     coins: 0,
     peak: 3.6,
     bounces: 0,
@@ -204,7 +205,7 @@ function gadget(r, o) {
       pop(15 + 0.7 * rebound(r), 4)
       break
     case 'rocket':
-      r.rocket = 0.9
+      r.rocket = Math.max(r.rocket, 0.9)
       r.fuel = Math.min(100, r.fuel + 8)
       pop(6, 5)
       break
@@ -240,7 +241,8 @@ function thread(r, o) {
     r.grounded = false
     r.vy = 9
   }
-  event(r, 'hoop', 200 + 100 * Math.min(9, r.combo - 1), o)
+  event(r, 'hoop', 200 + 100 * Math.min(9, r.combo - 1) + (r.recovering ? 200 : 0), o)
+  r.recovering = false
 }
 
 // Test hoops at their plane rather than against a sphere. For a fork, both
@@ -258,7 +260,7 @@ function contacts(r, x, y, z) {
       const px = x + t * dx,
         py = y + t * dy
       const inside = (h) =>
-        square(h.x - px) + square(h.y - py) <= square(h.r + 0.12 + 0.5 * (r.powers.wingmen ?? 0))
+        square(h.x - px) + square(h.y - py) <= square(h.r + 0.12 + 0.34 * (r.powers.wingmen ?? 0))
       let hit = inside(o) ? o : null
       o.hit = true
       if (o.row != null)
@@ -271,10 +273,12 @@ function contacts(r, x, y, z) {
       else if (r.gate || r.fever) continue
       else if (r.combo > 1 && r.uses.gyro > 0) {
         r.uses.gyro--
-        r.comboTime = 4
+        r.comboTime = 6
+        r.recovering = true
         event(r, 'save', 0, o)
       } else {
         r.combo = r.comboTime = 0
+        r.recovering = false
         event(r, 'miss', 0, o)
       }
       continue
@@ -283,7 +287,8 @@ function contacts(r, x, y, z) {
     const t = clamp(((o.x - x) * dx + (o.y - y) * dy + (o.z - z) * dz) / (len || 1), 0, 1)
     const coin = o.type === 'coin'
     const loose = coin || o.type === 'gem'
-    const pull = r.levels.magnet * (coin ? 0.325 : loose ? 0.2 : 0) + (r.powers.wingmen ?? 0) * 0.45
+    const pull =
+      r.levels.magnet * (coin ? 0.325 : loose ? 0.2 : 0) + (r.powers.wingmen ?? 0) * (loose ? 0.35 : 0.1)
     const reach = 0.8 + pull + (r.fever && coin ? 5 : 0)
     if (
       square(x + t * dx - o.x) + square(y + t * dy - o.y) + square(z + t * dz - o.z) >
@@ -386,9 +391,9 @@ function activate(r, id) {
     if (cost) event(r, 'gate', 0, undefined, cost)
     return
   }
-  if (r.gate) return
+  if (r.gate || r.fever) return
   if (id === 'fever') {
-    if (!r.fevers || r.fever) return
+    if (!r.fevers || r.feversSpent) return
     r.fevers--
     r.feversSpent++
     r.fever = FEVER.time
@@ -400,14 +405,15 @@ function activate(r, id) {
     return
   }
   if (!r.uses[id] || (id !== 'rockets' && id !== 'charge')) return
+  if (id === 'rockets' && r.rocket) return
   r.uses[id]--
   r.diving = r.grounded = false
   if (id === 'rockets') {
     r.rocket = 2
-    r.vy = Math.max(r.vy, 5)
+    r.vy = Math.max(r.vy, 4)
   } else {
-    r.vy = Math.max(r.vy + 2, 19)
-    r.vz = Math.max(r.vz, 16) + 8
+    r.vy = Math.max(r.vy + 2, r.y < 10 ? 19 : 14)
+    r.vz = Math.max(r.vz, 20) + 12
   }
   event(r, id, 100)
 }
@@ -415,9 +421,9 @@ function activate(r, id) {
 function rescue(r) {
   r.uses.spring--
   r.grounded = false
-  r.vy = 12 + 2 * r.powers.spring
-  r.vz = Math.max(r.vz, 17 + 3 * r.powers.spring)
-  r.fuel = Math.min(100, r.fuel + 25)
+  r.vy = 11 + 1.5 * r.powers.spring
+  r.vz = Math.max(r.vz, 15 + r.powers.spring)
+  r.fuel = Math.min(100, r.fuel + 8)
   event(r, 'spring', 100)
 }
 
@@ -455,13 +461,10 @@ function surface(r) {
   }
 }
 
-// Move to a new depth and read the speed off the distance covered.
+// Journey distance includes warp skips and region multipliers.
 export function travelTo(r, depth) {
-  const distance = metresAt(depth)
-  r.speed = Math.max(0, (distance - r.distance) / STEP)
-  r.peakSpeed = Math.max(r.peakSpeed, r.speed)
   r.depth = depth
-  r.distance = distance
+  r.distance = metresAt(depth)
 }
 
 export function stepRun(r, { steer = 0, boost = false, dive = false, use = null } = {}) {
@@ -469,6 +472,7 @@ export function stepRun(r, { steer = 0, boost = false, dive = false, use = null 
   const { x, y, z } = r
   r.time = ++r.tick * STEP
   if (r.warp) {
+    r.speed = 0
     travelTo(r, travelWarp(r, STEP, boost))
     return r
   }
@@ -479,7 +483,10 @@ export function stepRun(r, { steer = 0, boost = false, dive = false, use = null 
     r.fever = dec(r.fever)
     if (!r.fever) event(r, 'cool')
   } else r.comboTime = dec(r.comboTime)
-  if (!r.comboTime) r.combo = 0
+  if (!r.comboTime) {
+    r.combo = 0
+    r.recovering = false
+  }
   steer = clamp(steer, -1, 1)
   // Holding a button never fires it twice.
   if (use && use !== r.useHeld) activate(r, use)
@@ -494,7 +501,7 @@ export function stepRun(r, { steer = 0, boost = false, dive = false, use = null 
   }
   if (r.fever && !r.gate) r.vz += STEP * 40
   else if (r.gate) {
-    // Reeled in by the open mouth. Gravity and drag resume on the far side.
+    // The gate applies air resistance as it pulls the disc in.
   } else if (r.grounded) {
     r.vz = Math.max(0, r.vz - STEP * 16)
   } else {
@@ -502,11 +509,12 @@ export function stepRun(r, { steer = 0, boost = false, dive = false, use = null 
     // make consecutive boosts trade height for range without losing control.
     const pressure = clamp(square(r.vz / 32), 0, 1.5)
     const lift = pressure * (1.35 + (r.stats.glide - 5) * 0.3)
-    const sink = r.vy < 0 && !r.diving ? 1 - 0.12 * (r.powers.wings ?? 0) : 1
+    const glide = r.vy < 0 && !r.diving ? (r.powers.wings ?? 0) : 0
+    const sink = 1 - 0.12 * glide
     r.vy -= (14 - lift) * sink * STEP
     if (r.rocket) {
-      r.vz += STEP * 16
-      if (!r.diving) r.vy += STEP * 17
+      r.vz += STEP * 14
+      if (!r.diving) r.vy += STEP * 13
     }
     if (r.y > 23) r.vy -= STEP * ((r.y - 23) * 4.5 + Math.max(r.vy, 0) * 1.9)
     // Increasing resistance naturally closes long runs. Upgraded launch
@@ -516,7 +524,7 @@ export function stepRun(r, { steer = 0, boost = false, dive = false, use = null 
     // Very long flights meet a wall of air, so skill alone can't skip weeks.
     const wall = Math.max(0, r.z - 1300) / 150
     const drag = 0.026 * r.vz + 0.0011 * square(r.vz) + headwind + wall
-    r.vz -= STEP * drag * clamp((r.vz - 5) / 8, 0, 1)
+    r.vz -= STEP * drag * (1 - 0.04 * glide) * clamp((r.vz - 5) / 8, 0, 1)
   }
   // Fever's extra pace eases off over its last second.
   const limit = r.speedLimit + FEVER.pace * Math.min(1, r.fever)
@@ -533,8 +541,14 @@ export function stepRun(r, { steer = 0, boost = false, dive = false, use = null 
   r.vz = Math.min(limit, r.vz)
   r.vy = Math.min(24, r.vy)
   if (r.y <= GROUND) surface(r)
-  travelTo(r, (r.z * r.rate) / SPAN + r.warpDepth)
-  if (r.gate && r.z >= r.gate.z) event(r, 'warp', 500 * r.powers.warp, undefined, enterGate(r))
+  const dz = project(r.z, r.rate, r.warpDepth) - project(z, r.rate, r.warpDepth)
+  r.speed = Math.sqrt(square(r.x - x) + square(r.y - y) + square(dz)) / STEP
+  r.peakSpeed = Math.max(r.peakSpeed, r.speed)
+  travelTo(r, depthAt(r.z, r.rate, r.warpDepth))
+  if (r.gate && r.z >= r.gate.z) {
+    const kind = enterGate(r)
+    event(r, 'warp', Math.floor((100 * r.powers.warp) / r.jumps), undefined, kind)
+  }
   r.peak = Math.max(r.peak, r.y)
   r.score = Math.floor(r.z) + r.bonus
   r.diveReady = !r.diveCooldown && !r.diving && !r.grounded && r.y > 1.1 && r.vz > 11
@@ -542,6 +556,7 @@ export function stepRun(r, { steer = 0, boost = false, dive = false, use = null 
   if (r.grounded && r.vz <= 0) {
     r.done = true
     r.vx = r.vy = r.vz = 0
+    r.speed = 0
     r.boosting = r.diveReady = false
     event(r, 'finish')
   } else populate(r)

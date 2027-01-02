@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { stretch } from './arcade-journey.js'
 
 // Air for every land: pollen, falling leaves, dust, snow, embers, rain and
 // space dust. One draw call. Each fleck lives in a box that wraps around the
@@ -50,19 +51,19 @@ export function createWeather(root, settings) {
           at += shape.z * vec3(sin(time * 1.3 + seed.w * 40.), sin(time * .9 + seed.w * 70.) * .6, cos(time * 1.1 + seed.w * 55.));
           vec3 middle = cameraPosition + vec3(0., 4., -46.);
           at = mod(at - middle + room * .5, room) - room * .5 + middle;
-          vec3 go = wind + vec3(0., 0., rush);
-          vec4 a = viewMatrix * vec4(at, 1.), b = viewMatrix * vec4(at - go * shape.y, 1.);
-          vec2 along = a.xy / -a.z - b.xy / -b.z; float l = length(along);
+          vec3 go = wind * shape.y + vec3(0., 0., rush);
+          vec4 a = viewMatrix * vec4(at, 1.), b = viewMatrix * vec4(at - go, 1.);
+          vec2 along = a.xy / max(.5, -a.z) - b.xy / max(.5, -b.z); float l = length(along);
           vec2 dir = l > 1e-5 ? along / l : vec2(0., 1.); vec2 side = vec2(-dir.y, dir.x);
           float size = shape.x * (.6 + .8 * seed.w);
           vec4 view = mix(b, a, .5 + .5 * position.y);
           view.xy += (side * position.x + dir * position.y) * size;
           gl_Position = projectionMatrix * view;
-          float d = -a.z; fade = smoothstep(1.5, 6., d) * smoothstep(104., 60., d) * step(seed.w, shape.w);
+          float d = -a.z; fade = smoothstep(1.5, 6., d) * (1. - smoothstep(60., 104., d)) * step(seed.w, shape.w);
           if (d < .5 || -b.z < .5) gl_Position = vec4(2., 2., 2., 1.);
         }`,
       fragmentShader: `uniform vec3 tint; varying vec2 p; varying float fade;
-        void main() { float a = smoothstep(1., .25, length(p)) * fade; if (a < .01) discard; gl_FragColor = vec4(tint, a * .85);
+        void main() { float a = (1. - smoothstep(.25, 1., length(p))) * fade; if (a < .01) discard; gl_FragColor = vec4(tint, a * .85);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -83,14 +84,19 @@ export function createWeather(root, settings) {
       if (!still) uniforms.drift.value.addScaledVector(velocity, dt)
       uniforms.time.value = still ? 0 : clock
       uniforms.wind.value.copy(velocity)
-      uniforms.rush.value = run.done || still ? 0 : run.vz * (run.time > 0 ? 1 : 0)
+      // The cloud flecks have a long exposure. Keep their streaks within
+      // the chase view even at the highest speed, leaving wind independent.
+      const exposure = mix(a.long, b.long)
+      const flying = run.time > 0 && !run.done && !run.warp && !still
+      const forward = flying ? run.vz * stretch(run.z, run.rate, run.warpDepth) : 0
+      uniforms.rush.value = Math.min(10, forward * exposure)
       uniforms.tint.value
         .set(a.color)
         .multiplyScalar(a.glow ?? 1)
         .lerp(from.set(b.color).multiplyScalar(b.glow ?? 1), t)
       uniforms.shape.value.set(
         mix(a.size, b.size),
-        mix(a.long, b.long),
+        exposure,
         mix(a.flutter, b.flutter),
         mix(a.amount, b.amount) * (still ? 0.3 : 1),
       )

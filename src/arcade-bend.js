@@ -1,4 +1,14 @@
 import * as T from 'three'
+import { afterJump } from './arcade-journey.js'
+
+// Move the camera, road and props together while the tunnel is opaque.
+// A timed slingshot changes the destination before the exit comes into view.
+export function roadOffset(run) {
+  const jump = run.warp
+  return jump && jump.progress > 0.35
+    ? afterJump(run.z, run.rate, run.warpDepth, jump.skip + jump.extra)
+    : run.warpDepth
+}
 
 // The simulation flies over a straight track. Every vertex is then bent by
 // how far ahead it is, so the road swoops, climbs, dives and, much later,

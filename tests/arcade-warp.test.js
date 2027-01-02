@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { SPAN, metresAt } from '../src/arcade-journey.js'
+import { depthAt, metresAt, project } from '../src/arcade-journey.js'
 import { MAX_LEVELS, STEP, createRun, stepRun } from '../src/arcade-physics.js'
 import { boostWindow, gateCost, gateReady, jumpDepth, REST, untilSupernova } from '../src/arcade-warp.js'
 
@@ -9,8 +9,8 @@ const fly = (run, until, input = () => ({})) => {
   return run
 }
 // Launch, wait until a gate can open, then press Warp once.
-function open(drive, { seed = 1, gems = 1, levels } = {}) {
-  const run = createRun({ seed, levels, powers: { warp: drive }, gems })
+function open(drive, options = {}) {
+  const run = createRun({ gems: 1, ...options, powers: { warp: drive } })
   fly(run, gateReady)
   stepRun(run, { use: 'warp' })
   return run
@@ -18,8 +18,7 @@ function open(drive, { seed = 1, gems = 1, levels } = {}) {
 function jump(drive, options) {
   return fly(open(drive, options), (r) => r.warp)
 }
-// How deep the track alone has carried a run, without any wormholes.
-const flown = (r) => (r.z * r.rate) / SPAN
+const near = (a, b) => assert(Math.abs(a - b) < 1e-8, `${a} should be ${b}`)
 
 test('a wormhole never opens on its own, whatever the run flies through', () => {
   for (let seed = 0; seed < 40; seed++) {
@@ -31,7 +30,7 @@ test('a wormhole never opens on its own, whatever the run flies through', () => 
     )
     assert.equal(run.jumps, 0)
     assert.equal(run.warpDepth, 0)
-    assert.equal(run.distance, metresAt(flown(run)))
+    assert.equal(run.distance, metresAt(depthAt(run.z, run.rate, 0)))
     assert.equal(run.gemsSpent, 0)
   }
 })
@@ -66,11 +65,16 @@ test('mashing the button cannot chain wormholes back to back and the price doubl
     (r) => {
       if (inside && !r.warp) exits.push(r.z)
       inside = !!r.warp
-      if (r.events.at(-1)?.type === 'gate' && spent.at(-1) !== r.gemsSpent) spent.push(r.gemsSpent)
+      if (r.gemsSpent && spent.at(-1) !== r.gemsSpent) spent.push(r.gemsSpent)
       return { use: r.tick % 2 === 0 ? 'warp' : null, boost: r.y < 6 }
     },
   )
   assert.ok(run.jumps >= 2)
+  const awards = run.events.filter((e) => e.type === 'warp').map((e) => e.points)
+  assert.deepEqual(
+    awards,
+    Array.from({ length: run.jumps }, (_, i) => Math.floor(300 / (i + 1))),
+  )
   for (let i = 1; i < exits.length; i++) assert.ok(exits[i] - exits[i - 1] >= REST)
   // 1, then 2 more, then 4 more.
   assert.deepEqual(spent.slice(0, 3), [1, 3, 7])
@@ -109,42 +113,40 @@ test('an open gate always reels the rider in without breaking a chain', () => {
 test('every drive level skips more of a land, and repeat jumps in a run skip less', () => {
   assert.equal(jumpDepth(0), 0)
   for (let tier = 1; tier <= 8; tier++) {
-    assert.ok(jumpDepth(tier) >= jumpDepth(tier - 1) + 0.0999)
-    for (let jumps = 1; jumps < 5; jumps++)
-      assert.ok(jumpDepth(tier, jumps) <= jumpDepth(tier, jumps - 1) * 0.7)
+    near(jumpDepth(tier), 0.16 + 0.04 * (tier - 1))
+    for (let jumps = 1; jumps < 5; jumps++) near(jumpDepth(tier, jumps), jumpDepth(tier, jumps - 1) / 2)
   }
-  assert.equal(jumpDepth(8), 1)
 })
 
-test('the jump is a continuous burst of speed that pauses the track', () => {
+test('journey advances smoothly during a jump while the track and speedometer pause', () => {
   const r = jump(8)
-  const { warp, z, hoops, coins, comboTime, depth, distance, speed } = r
+  const { warp, x, y, z, hoops, coins, comboTime, depth, peakSpeed } = r
   const untouched = structuredClone(r.objects)
   const steps = warp.duration / STEP
   const moves = []
-  let area = 0
   while (r.warp) {
     const before = r.depth
     stepRun(r)
     assert.ok(r.depth >= before)
     moves.push(r.depth - before)
-    area += r.speed * STEP
+    assert.equal(r.speed, 0)
+    assert.equal(r.peakSpeed, peakSpeed)
   }
   // Slow in, fast through the middle, slow out, and never a leap.
   const top = Math.max(...moves)
-  assert.ok(top > 1.4 / steps && top < 1.6 / steps)
+  assert.ok(top > (1.4 * warp.skip) / steps && top < (1.6 * warp.skip) / steps)
   assert.ok(moves[0] < top * 0.05 && moves.at(-1) < top * 0.05)
-  assert.ok(Math.abs(area / (r.distance - distance) - 1) < 0.0001)
-  assert.ok(r.peakSpeed > speed * 10)
-  assert.equal(warp.skip, 1)
-  assert.ok(Math.abs(r.depth - depth - 1) < 1e-9)
+  near(warp.skip, jumpDepth(8))
+  near(r.depth - depth, warp.skip)
   assert.equal(r.distance, metresAt(r.depth))
-  assert.equal(r.z, z)
+  assert.deepEqual([r.x, r.y, r.z], [x, y, z])
   assert.deepEqual([r.hoops, r.coins, r.comboTime], [hoops, coins, comboTime])
   assert.deepEqual(r.objects, untouched)
+  const exit = project(z, r.rate, r.warpDepth)
   stepRun(r, { steer: 1 })
   assert.ok(r.z > z)
-  assert.equal(r.depth, flown(r) + 1)
+  near(r.depth, depthAt(r.z, r.rate, r.warpDepth))
+  near(r.speed, Math.hypot(r.x - x, r.y - y, project(r.z, r.rate, r.warpDepth) - exit) / STEP)
 })
 
 test('a boost inside the window grants exactly one slingshot', () => {
@@ -157,9 +159,10 @@ test('a boost inside the window grants exactly one slingshot', () => {
   }
   const held = ride(() => true)
   const missed = ride((u) => u < 0.2 || u > 0.8)
-  assert.deepEqual([held.slingshots, held.warpDepth], [1, skip * 1.5])
-  assert.deepEqual([missed.slingshots, missed.warpDepth], [0, skip])
-  assert.ok(held.peakSpeed > missed.peakSpeed)
+  assert.deepEqual([held.slingshots, missed.slingshots], [1, 0])
+  near(held.depth - base.depth, skip * 1.5)
+  near(missed.depth - base.depth, skip)
+  assert.equal(held.peakSpeed, missed.peakSpeed)
   assert.ok(!boostWindow(0.31) && boostWindow(0.32) && boostWindow(0.73) && !boostWindow(0.74))
 })
 
@@ -182,31 +185,78 @@ test('every eighth wormhole is a supernova, never a surprise', () => {
   }
 })
 
-test('one gem nearly always beats the same throw without it, by more as a player grows', () => {
+test('even a perfect boosted supernova at maximum power skips less than one region', () => {
+  const run = jump(8, { levels: MAX_LEVELS, wormholes: 7 })
+  const start = run.depth
+  assert.equal(run.warp.type, 'supernova')
+  fly(
+    run,
+    (r) => !r.warp,
+    () => ({ boost: true }),
+  )
+  assert.equal(run.slingshots, 1)
+  near(run.depth - start, 0.99)
+  near(depthAt(run.z, run.rate, run.warpDepth), run.depth)
+})
+
+test('a last-second warp preserves spent spin and cannot restore a fresh throw', () => {
+  const run = createRun({ levels: MAX_LEVELS, powers: { warp: 8 }, gems: 3 })
+  fly(run, gateReady)
+  // Isolate the gate from any fuel pickups or launch pads on approach.
+  Object.assign(run, { objects: [], nextRow: Infinity, fuel: 0, hot: false, vz: 10 })
+  stepRun(run, { use: 'warp' })
+  fly(run, (r) => r.warp)
+  assert.ok(run.warp)
+  const entry = run.vz
+  assert(entry > 10 && entry < 30)
+  const timed = structuredClone(run)
+  fly(run, (r) => !r.warp)
+  fly(
+    timed,
+    (r) => !r.warp,
+    () => ({ boost: true }),
+  )
+  assert.equal(run.fuel, 0)
+  assert.equal(timed.fuel, 4)
+  assert(!run.hot && !timed.hot)
+  assert(entry < run.vz && run.vz < timed.vz && timed.vz < 30)
+})
+
+test('a one-gem jump helps across upgrade levels without carrying the whole throw', () => {
   const never = () => false
   const middle = (list) => list.sort((a, b) => a - b)[list.length >> 1]
-  let worse = 0
-  for (const [drive, launch, times, feet] of [
-    [1, 0, 1.7, 1000],
-    [3, 10, 2, 3000],
-    [5, 20, 2.5, 7000],
-    [7, 30, 4, 25000],
-    [8, 40, 4, 60000],
+  const max = { levels: MAX_LEVELS, ride: 'eclipse' }
+  let better = 0,
+    total = 0
+  for (const [drive, gear] of [
+    [1, { levels: { launch: 0 } }],
+    [3, { levels: { launch: 10 } }],
+    [5, { levels: { launch: 20 } }],
+    [7, { levels: { launch: 30 } }],
+    [8, { levels: { launch: 40 } }],
+    [8, max],
+    [8, { ...max, flick: 1 }],
   ]) {
     const gains = []
     for (let seed = 0; seed < 60; seed++) {
-      const levels = { launch }
-      const plain = fly(createRun({ seed, levels }), never)
-      const r = fly(jump(drive, { seed, levels }), never)
-      assert.ok(r.done)
+      const plain = fly(createRun({ seed, ...gear }), never)
+      const r = fly(jump(drive, { seed, ...gear }), never)
+      assert.ok(r.done && plain.done)
       assert.equal(r.jumps, 1)
-      assert.ok(r.distance / 0.3048 >= feet)
+      assert.equal(r.gemsSpent, 1)
       assert.equal(r.score, Math.floor(r.z) + r.events.reduce((s, e) => s + e.points, 0))
-      gains.push(r.distance / plain.distance)
+      gains.push(r.depth - plain.depth)
     }
-    worse += gains.filter((k) => k <= 1).length
-    assert.ok(middle(gains) >= times, `${drive}: ${middle(gains)}`)
+    better += gains.filter((k) => k > 0).length
+    total += gains.length
+    // Measure lands, since the same skip can be worth exponentially more feet
+    // near the end. Allow some extra carry from a better line through the hoops.
+    const gain = middle(gains)
+    assert(
+      gain >= 0.8 * jumpDepth(drive) && gain < (gear.ride ? 1 : 0.8),
+      `tier ${drive} added ${gain} regions`,
+    )
   }
-  // A very lucky throw can still go farther than a wormhole.
-  assert.ok(worse / 300 <= 0.06, `${worse} of 300`)
+  // Missing a good pad while diving into the gate can cost more than the skip.
+  assert(better / total >= 0.85, `${better} of ${total} throws benefited`)
 })

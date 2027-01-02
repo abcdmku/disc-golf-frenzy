@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { roadOffset } from './arcade-bend.js'
+import { project } from './arcade-journey.js'
 
 const { smoothstep, clamp } = T.MathUtils
 const tau = Math.PI * 2
@@ -260,7 +262,7 @@ export function createWarpFX(scene, settings) {
     const m = Math.min(1, aspect * 1.34)
     screen.set(aspect / m, 1 / m)
     if (disc) projected.copy(disc.position)
-    else projected.set(run.x, run.y, -run.z)
+    else projected.set(run.x, run.y, -project(run.z, run.rate, roadOffset(run)))
     projected.applyMatrix4(camera.matrixWorldInverse)
     const depth = Math.max(0.1, -projected.z)
     projected.applyMatrix4(camera.projectionMatrix)

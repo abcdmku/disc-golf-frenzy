@@ -227,7 +227,8 @@ export function createArcadeSound(settings) {
   }
 
   function flightLoops() {
-    const speed = unit(Math.hypot(run.vz, run.vy, run.vx) / 58)
+    // Preserve room in the wind mix for the last lands at full power.
+    const speed = unit((1.08 * run.speed) / (run.speed + 38))
     const turn = Math.tanh(run.vx * 0.055)
     const dive = unit(-run.vy / 28)
     const level = settings.reduced ? 0.58 : 1

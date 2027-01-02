@@ -1,16 +1,17 @@
 import * as T from 'three'
 import { createStage } from './arcade-look.js'
 import { createWorld } from './arcade-world.js'
-import { createThrow } from './arcade-throw.js'
+import { createThrow, TEE_HEIGHT } from './arcade-throw.js'
 import { createProps } from './arcade-props.js'
 import { createRider } from './arcade-disc.js'
 import { createEffects } from './arcade-effects.js'
 import { createWarpFX } from './arcade-warp-fx.js'
-import { landAt } from './arcade-journey.js'
+import { roadOffset } from './arcade-bend.js'
+import { landAt, project, stretch } from './arcade-journey.js'
 import { trajectory } from './arcade-physics.js'
 
-const { clamp, lerp, smoothstep, degToRad, damp } = T.MathUtils
-const { sin, cos, hypot, atan2 } = Math
+const { clamp, lerp, smoothstep, damp } = T.MathUtils
+const { sin, cos, atan2 } = Math
 const V = T.Vector3
 const impulse = {
   bomb: 1,
@@ -63,25 +64,28 @@ function createLens(settings) {
     kick = 0,
     surge = 0,
     fever = 0
-  function update(frame) {
+  function update(frame, z, forward) {
     const { run: r, dt, angle, aim, phase, clock } = frame
     const aspect = camera.aspect
     const phone = smoothstep(1 / aspect, 1, 2.1)
+    const narrow = smoothstep(1 / aspect, 0.6, 1.5)
     const reduced = settings.reduced
     const size = lerp(1, 1.22, phone)
-    const launchFov = lerp(50, 64, phone)
+    const launchFov = lerp(54, 67, phone)
     if (previous !== r) {
       previous = r
       read = 0
-      lead = rise = roll = drift = energy = settle = kick = surge = fever = 0
-      jolt = phase === 'flight' ? 0.3 : 0
+      lead = rise = roll = drift = energy = settle = surge = fever = 0
+      jolt = phase === 'flight' ? 0.6 : 0
+      kick = phase === 'flight' ? 1 : 0
     }
     const ready = phase === 'ready' || phase === 'charging'
-    // Stand behind the throwing hand. Lean back with the pull.
+    // Keep the whole first hoop above the hand. On a narrow screen move
+    // behind the full backswing so the rim stays in view at either aim.
     const charge = reduced ? 0 : (frame.draw || 0) * (1 - (frame.snap || 0))
     const pan = !reduced && ready ? 0.07 * sin(clock * 0.63) : 0
-    launch.set(0.45 + pan, 4.62 + 0.06 * charge, 3.75 + phone * 0.75 + charge * 0.42)
-    look.set(0.12 + aim * 0.1, 2.55 - 0.15 * phone + (angle - 21) * 0.045, -8)
+    launch.set(0.45 - narrow * 0.9 + pan, 4.42 + 0.06 * charge, 4.25 + narrow * 1.4 + charge * 0.42)
+    look.set(0.12 + aim * (0.1 - narrow * 0.08), 4.37 - 0.15 * phone + (angle - 21) * 0.029, -8)
     camera.position.copy(launch)
     camera.lookAt(look)
     camera.fov = launchFov - charge * 2.5
@@ -89,7 +93,7 @@ function createLens(settings) {
       start.copy(camera.quaternion)
       const chase = smoothstep(r.time, 0, reduced ? 0.33 : 0.61)
       const heat = r.done ? 0 : r.warp ? 1.25 : r.gate ? 1 : r.boosting || r.rocket ? 0.8 : 0
-      const speed = clamp((r.vz - 20) / 38, 0, 1)
+      const speed = clamp((forward - 20) / 38, 0, 1)
       const zoom = clamp(settings.camera || 1, 0.7, 1.35)
       if (r.done) settle += dt
       const stopped = smoothstep(settle, 0, 1.15)
@@ -101,13 +105,14 @@ function createLens(settings) {
       roll = damp(roll, clamp(-r.vx * 0.0075, -0.15, 0.15), 6, dt)
       const tail = zoom * (7.85 + size * 0.7 + speed * 0.83 + energy * 0.72 - stopped * 1.7)
       const lift = zoom * (2.87 + rise + phone * 0.57)
-      camera.position.set(r.x - drift, r.y + lift, -r.z + tail)
-      // Keep a little of the initial shoulder angle and hand off to chase.
-      // Start moving along Z immediately, clear the launch barrel smoothly.
-      camera.position.x = lerp(launch.x, camera.position.x, chase)
-      camera.position.y = lerp(launch.y, camera.position.y, chase)
-      camera.position.z = lerp(launch.z - r.z, camera.position.z, chase)
-      dir.set(r.x + lead * 0.62, r.y + tail * (0.14 - 0.052 * stopped), -r.z)
+      // Chase immediately on all axes. Ease the camera offset alone so a
+      // fast, steep throw cannot leave the picture in the first half second.
+      camera.position.set(
+        r.x + lerp(launch.x, -drift, chase),
+        r.y + lerp(launch.y - TEE_HEIGHT, lift, chase),
+        -z + lerp(launch.z, tail, chase),
+      )
+      dir.set(r.x + lead * 0.62, r.y + tail * (0.14 - 0.052 * stopped), -z)
       camera.lookAt(dir)
       camera.quaternion.slerp(start, 1 - chase)
       camera.rotateZ(roll * chase * strength)
@@ -137,9 +142,9 @@ function createLens(settings) {
     // Look-dev and store renders can frame their own shot around the rider.
     if (frame.shot) {
       const { from, at, fov } = frame.shot
-      camera.position.set(r.x + from[0], r.y + from[1], -r.z + from[2])
+      camera.position.set(r.x + from[0], r.y + from[1], -z + from[2])
       camera.fov = fov
-      camera.lookAt(r.x + at[0], r.y + at[1], -r.z + at[2])
+      camera.lookAt(r.x + at[0], r.y + at[1], -z + at[2])
     }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
@@ -170,30 +175,39 @@ function marker(scene) {
   shadow.rotation.x = -Math.PI / 2
   const mat = new T.Matrix4()
   scene.add(shadow, dots)
-  let key, path
+  let key, previous
   return {
-    update({ run, angle, aim, power, phase, clock }) {
+    update({ run, angle, aim, power, phase, disc }) {
       shadow.visible = phase === 'flight' || phase === 'over'
       if (shadow.visible) {
-        shadow.position.set(run.x, 0.065, -run.z)
+        shadow.position.set(disc.position.x, 0.065, disc.position.z)
         shadow.scale.setScalar(0.95 + Math.min(1.15, run.y * 0.075))
         shadow.material.opacity = clamp(0.95 - run.y * 0.026, 0.25, 0.95)
       }
       dots.visible = !shadow.visible
       if (!dots.visible) return
-      const id = [angle, aim, power, run.levels.launch, run.ride].join(',')
-      if (key !== id) {
-        key = id
-        path = trajectory(run, { angle, aim, power }).filter((p) => p.z > 1.2 && p.z < 19.5)
-      }
+      const id = [angle, aim, power].join(',')
+      if (previous === run && key === id) return
+      previous = run
+      key = id
+      // A maxed throw crosses several dots between simulation samples.
+      // Keep their spacing constant in metres on the projected road.
+      const path = trajectory(run, { angle, aim, power })
       let count = 0,
-        prev = 0
-      for (const p of path) {
-        if (p.z - prev < 1.04 || count >= 32) continue
-        prev = p.z
-        const d = 0.081 + p.z * 0.0028
-        mat.makeScale(d, d, d).setPosition(p.x, p.y, -p.z)
-        dots.setMatrixAt(count++, mat)
+        nextZ = 1.2,
+        prevZ = 0
+      for (let i = 1; i < path.length && nextZ < 19.5; i++) {
+        const p = path[i - 1],
+          q = path[i]
+        const z = project(q.z, run.rate, run.warpDepth)
+        while (nextZ <= z && nextZ < 19.5) {
+          const t = (nextZ - prevZ) / (z - prevZ)
+          const d = 0.081 + nextZ * 0.0028
+          mat.makeScale(d, d, d).setPosition(lerp(p.x, q.x, t), lerp(p.y, q.y, t), -nextZ)
+          dots.setMatrixAt(count++, mat)
+          nextZ += 1.05
+        }
+        prevZ = z
       }
       dots.count = count
       dots.instanceMatrix.needsUpdate = true
@@ -234,7 +248,6 @@ export function createArcadeRenderer(canvas, settings) {
     createWarpFX(scene, settings),
   ]
   const model = rider.model
-  const from = new V()
   let width,
     height,
     bank = 0,
@@ -259,7 +272,7 @@ export function createArcadeRenderer(canvas, settings) {
     slow = 0,
     fast = 0
   function draw(frame) {
-    const { run: r, dt, phase, angle, aim } = frame
+    const { run: r, dt, phase } = frame
     const ready = phase === 'ready' || phase === 'charging'
     const w = Math.max(1, canvas.clientWidth),
       h = Math.max(1, canvas.clientHeight)
@@ -285,23 +298,27 @@ export function createArcadeRenderer(canvas, settings) {
       stage.resize(w, h, res)
       camera.aspect = w / h
     }
-    lens.update(frame)
+    // Only the forward axis stretches. Preserve raw flight coordinates
+    // for the simulation and the other layers that place their own items.
+    const offset = roadOffset(r)
+    const z = project(r.z, r.rate, offset)
+    const forward = r.vz * stretch(r.z, r.rate, offset)
+    lens.update(frame, z, forward)
     frame.camera = camera
     frame.disc = model
     if (previous !== r) {
       previous = r
       bank = 0
-      pitch = degToRad(angle)
+      pitch = model.rotation.x
     }
     if (ready) {
-      from.copy(tee.hold(frame, model))
+      tee.hold(frame, model)
     } else {
-      tee.follow(frame)
-      const travel = smoothstep(r.time, 0, 0.16)
-      model.position.set(r.x, r.y, -r.z).lerp(from, 1 - travel)
+      model.position.set(r.x, r.y, -z)
+      tee.follow(frame, model)
       bank = damp(bank, clamp(-r.vx * 0.032, -0.62, 0.62), 10, dt)
-      pitch = damp(pitch, clamp(atan2(r.vy, Math.max(7, r.vz)) * 0.56, -0.76, 0.63), 12, dt)
-      model.rotation.set(pitch, -atan2(r.vx, Math.max(14, r.vz)) * 0.42, bank, 'YXZ')
+      pitch = damp(pitch, clamp(atan2(r.vy, Math.max(7, forward)) * 0.56, -0.76, 0.63), 12, dt)
+      model.rotation.set(pitch, -atan2(r.vx, Math.max(14, forward)) * 0.42, bank, 'YXZ')
     }
     for (const layer of layers) layer.update(frame)
     rider.follow(frame)

@@ -49,11 +49,11 @@ const stat = (label, text, key) =>
 export function playArcade(ctx) {
   const { root, save, commit } = ctx
   const settings = save.settings
-  const metric = settings.units === 'm'
   // Full digits up to ten million, then 12.4M, 3.1B, 1.2T.
   const big = (n) => (n < 1e7 ? number(n) : short(n))
-  const distance = (m) => (metric ? big(m) + ' m' : big(m / 0.3048) + ' ft')
-  const speed = (v) => (metric ? big(v * 3.6) + ' km/h' : big(v / 0.44704) + ' mph')
+  const distance = (m) => (settings.units === 'm' ? big(m) + ' m' : big(m / 0.3048) + ' ft')
+  const speed = (v) =>
+    settings.units === 'm' ? number(v * 3.6) + ' km/h' : number(v / 0.44704) + ' mph'
   const profile = arcade(save)
   const modal = document.querySelector('#dialog')
   const controller = new AbortController()
@@ -166,42 +166,49 @@ export function playArcade(ctx) {
      ${button('launch', '<span data-stat="fire">THROW!</span>' + uiKey('Space'), 'fr-gold fr-launch', 'aria-label="Hold and release to throw"')}
      <div class="fr-charge"><span></span><i></i></div>
     </div>
-    <div class="fr-best">${stat('Best', distance(profile.best.distance), 'best')}
+    <div class="fr-best">${stat('Best journey', distance(profile.best.distance), 'best')}
       <div class="fr-loft">${button('lower', icon('Minus', 18), 'fr-round', 'aria-label="Throw lower"')}<small data-stat="sight"></small>${button('higher', icon('Plus', 18), 'fr-round', 'aria-label="Throw higher"')}</div>
     </div>
    </div>`
   }
   // Attached power-ups with a button, in the order they were clipped on.
   const useKeys = ['KeyE', 'KeyQ', 'KeyR']
-  const moves = () =>
-    Object.keys(run.powers)
-      .map(powerById)
-      .filter((power) => power.active)
+  let moves = []
   function flightHud() {
+    moves = profile.attached.map(powerById).filter((power) => power.active)
     return `<div class="fr-top fr-air">
      <div class="fr-count">${ring}<strong data-stat="rings">0</strong><div class="fr-chain" hidden><b data-stat="combo"></b><i></i></div></div>
-     <div class="fr-run-range"><strong data-stat="distance"></strong><small data-stat="speed"></small></div>
+     <div class="fr-run-range">
+       <small class="fr-label">Journey</small>
+       <strong data-stat="distance"></strong>
+       <small data-stat="speed"></small>
+       <div class="fr-party" hidden><b>Rainbow fever</b><i></i></div>
+       <div class="fr-warp" hidden>
+         <div><b data-stat="jump"></b> · <span data-stat="range"></span></div>
+         <b data-stat="trick"></b>
+       </div>
+     </div>
      <div class="fr-side"><div class="fr-bank">${coin}<strong data-stat="coins"></strong></div>${run.powers.warp ? `<div class="fr-bank" title="Gems">${gem}<strong data-stat="gems"></strong></div>` : ''}${controls()}</div>
    </div>
-   <div class="fr-party" hidden><b>Rainbow fever</b><i></i></div>
-   <div class="fr-warp" hidden><strong data-stat="jump"></strong><b data-stat="range"></b><span data-stat="trick"></span></div>
    <div class="fr-drive">
      <div class="fr-steer">
        ${button('left', icon('ChevronLeft', 36), '', 'aria-label="Steer left"')}
        ${button('right', icon('ChevronRight', 36), '', 'aria-label="Steer right"')}
      </div>
      <div class="fr-thrust">
-       ${moves()
-         .map(({ id, name }, i) =>
-           button(
-             'use-' + id,
-             `${icon(powerById(id).icon, 24)}<span data-stat="use-${id}"></span>${uiKey(useKeys[i].slice(3))}`,
-             'fr-purple fr-use',
-             `aria-label="Use ${name}"`,
-           ),
-         )
-         .join('')}
-       ${button('use-fever', icon('Rainbow', 24) + '<span data-stat="use-fever"></span>' + uiKey('F'), 'fr-purple fr-use fr-rainbow', 'aria-label="Use Rainbow Fever"')}
+       <div class="fr-powers">
+         ${moves
+           .map(({ id, name, icon: symbol }, i) =>
+             button(
+               'use-' + id,
+               `${icon(symbol, 24)}<span data-stat="use-${id}"></span>${uiKey(useKeys[i].slice(3))}`,
+               'fr-purple fr-use',
+               `aria-label="Use ${name}"`,
+             ),
+           )
+           .join('')}
+         ${button('use-fever', icon('Rainbow', 24) + '<span data-stat="use-fever"></span>' + uiKey('F'), 'fr-purple fr-use fr-rainbow', 'aria-label="Use Rainbow Fever"')}
+       </div>
        ${button('slam', icon('ArrowDown', 28) + '<span data-stat="slam">Slam</span>' + uiKey('S'), 'fr-pink fr-slam')}
        ${button('boost', icon('Zap', 25) + '<span>Boost</span>' + uiKey('Space') + '<div class="fr-fuel"><i></i></div>', 'fr-aqua fr-boost')}
      </div>
@@ -218,17 +225,20 @@ export function playArcade(ctx) {
     const reached = landAt(run.depth)
     const discovered = reached > landAt(depthOf(best))
     const record = (key) => (prize.records.includes(key) ? '<i>NEW BEST</i>' : '')
+    const action = run.jumps
+      ? count(run.jumps, 'wormhole')
+      : `${count(run.bounces, 'bounce')} · ${distance(run.peak)} high`
     return `<div class="fr-top">${banner()}<div class="fr-side">${purse()}${controls()}</div></div>
      <div class="fr-results"><section class="fr-bill">
        <div class="fr-finish">${discovered ? 'NEW LAND!' : prize.records.length ? 'NEW RECORD!' : 'NICE THROW!'}</div>
-       <h2 data-stat="reach">${distance(run.distance)} ${record('distance')}</h2>
+       <h2><small>Journey ${prize.records.includes('distance') ? '· New best' : ''}</small><span data-stat="reach">${distance(run.distance)}</span></h2>
        ${journey(run.depth)}
        <div class="fr-totals">
           <div>${icon('Trophy', 23)}${stat('Score', number(run.score), 'score')}${record('score')}</div>
           <div>${ring}${stat('Hoops', number(run.hoops), 'hoops')}${record('hoops')}</div>
           <div>${icon('Zap', 25)}${stat('Best chain', '×' + run.maxCombo, 'chain')}${record('combo')}</div>
        </div>
-       <div class="fr-details">${run.time.toFixed(1)} s · ${run.jumps ? count(run.jumps, 'wormhole') + ' · ' + speed(run.peakSpeed) + ' top speed' : count(run.bounces, 'bounce') + ' · ' + distance(run.peak) + ' peak'}</div>
+       <div class="fr-details">${run.time.toFixed(1)} s · ${action} · <span>Peak ${speed(run.peakSpeed)}</span></div>
        <div class="fr-earned"><span>${coin} +${short(prize.earned)}</span>${prize.gems ? `<span class="gem">${gem} +${number(prize.gems)}</span>` : ''}${prize.fevers ? `<span class="wild">${icon('Rainbow', 24)} +${number(prize.fevers)}</span>` : ''}</div>
        ${nextGoal()}
        <div class="fr-again">${button('again', icon('RotateCcw') + ' Same track', 'fr-light', 'title="Same track"')}${button('new', icon('Disc3', 24) + ' Throw again', 'fr-gold')}</div>
@@ -251,7 +261,7 @@ export function playArcade(ctx) {
       cards.partyTime = find('.fr-party i')
       cards.slamBtn = find('.fr-slam')
       cards.boostBtn = find('.fr-boost')
-      for (const { id } of moves()) cards['btn-' + id] = find(`[data-fr=use-${id}]`)
+      for (const { id } of moves) cards['btn-' + id] = find(`[data-fr=use-${id}]`)
     } else if (phase !== 'over') {
       cards.chargeFill = find('.fr-charge span')
       setAim(aim, angle)
@@ -262,6 +272,32 @@ export function playArcade(ctx) {
     aim = clamp(x, -16, 16)
     angle = clamp(y, 8, 46)
     text('sight', `Loft ${Math.round(angle)}° · Aim ${Math.round(aim)}°`)
+  }
+  // A single readiness check for the buttons, hotkeys and gamepad.
+  function blocked(id) {
+    if (run.gate || run.warp) return 'In transit'
+    if (id === 'warp') {
+      const toll = gateCost(run.jumps)
+      if (run.gems < toll) return `Need ${toll} ${toll === 1 ? 'gem' : 'gems'}`
+      if (!gateReady(run)) return 'Fly a little farther'
+    } else if (id === 'fever') {
+      if (run.feversSpent || run.fever) return 'One Fever per throw'
+      if (!run.fevers) return 'No charges left'
+    } else {
+      if (run.fever) return 'Wait for Fever to end'
+      if (id === 'rockets' && run.rocket) return 'Already burning'
+      if (!run.uses[id]) return 'All used up'
+    }
+    return ''
+  }
+  function powerState(el, id, active) {
+    const reason = blocked(id)
+    if (el.title !== reason) {
+      el.title = reason
+      el.setAttribute('aria-disabled', String(!!reason))
+    }
+    el.classList.toggle('empty', !!reason && !active)
+    el.classList.toggle('on', !!active)
   }
   function updateHud() {
     if (phase === 'charging' || phase === 'ready') {
@@ -275,14 +311,16 @@ export function playArcade(ctx) {
     }
     if (phase !== 'flight') return
     text('rings', number(run.hoops))
-    text('coins', number(run.coins))
+    text('coins', short(run.coins))
     text('distance', distance(run.distance))
     const w = run.warp
+    // The tunnel closes one simulation tick before the first exit speed.
+    const inTransit = w || (run.jumps > 0 && run.speed === 0 && !run.done)
     cards.distance.classList.toggle('long', run.distance > 30479.9)
-    text('speed', speed(run.speed))
+    text('speed', inTransit ? 'IN WARP' : `DISC · ${speed(run.speed)}`)
     cards.warp.hidden = !w
     if (w) {
-      text('jump', w.type === 'supernova' ? 'Supernova! ×1.5' : 'Wormhole!')
+      text('jump', w.type === 'supernova' ? 'Supernova ×1.5' : 'Wormhole')
       text('range', LANDS[landAt(run.depth)].name)
       text(
         'trick',
@@ -298,34 +336,35 @@ export function playArcade(ctx) {
     }
     cards.chain.hidden = run.combo < 2
     text('combo', '×' + run.combo)
-    cards.chainTime.style.transform = 'scaleX(' + clamp(run.comboTime / 4, 0, 1) + ')'
-    text('gems', number(run.gems))
+    cards.chain.classList.toggle('recovering', run.recovering)
+    const chainWindow = run.recovering ? 6 : 4
+    cards.chainTime.style.transform = 'scaleX(' + clamp(run.comboTime / chainWindow, 0, 1) + ')'
+    text('gems', short(run.gems))
     const { fever } = run
     feverTop = fever ? Math.max(feverTop, fever) : 0
     cards.party.hidden = !fever || !!w
     if (fever) cards.partyTime.style.transform = `scaleX(${fever / feverTop})`
     cards.feverBtn.hidden = !fever && !run.fevers
-    cards.feverBtn.classList.toggle('on', !!fever)
-    text('use-fever', fever ? fever.toFixed(1) : '×' + run.fevers)
-    for (const { id } of moves()) {
+    powerState(cards.feverBtn, 'fever', fever)
+    text(
+      'use-fever',
+      fever ? fever.toFixed(1) + 's' : run.feversSpent ? 'Used' : '×' + short(run.fevers),
+    )
+    for (const { id } of moves) {
       const el = cards['btn-' + id]
       const warping = id === 'warp' && (run.gate || w)
-      const toll = gateCost(run.jumps)
-      const ready =
-        id === 'warp' ? gateReady(run) && run.gems >= toll : run.uses[id] > 0 && !run.gate && !w
-      text(
-        'use-' + id,
-        id !== 'warp'
-          ? '×' + run.uses[id]
-          : warping
-            ? '···'
-            : toll + (untilSupernova(run.wormholes + run.jumps) === 1 ? ' ×1.5' : ''),
-      )
-      el.classList.toggle('empty', !ready)
-      el.classList.toggle('on', !!warping || (id === 'rockets' && run.rocket > 0))
+      const burning = id === 'rockets' && run.rocket > 0
+      powerState(el, id, warping || (burning && !fever))
+      let value = '×' + run.uses[id]
+      if (id === 'warp')
+        value = warping
+          ? '···'
+          : gateCost(run.jumps) + (untilSupernova(run.wormholes + run.jumps) === 1 ? ' ×1.5' : '')
+      else if (burning && !fever) value = run.rocket.toFixed(1) + 's'
+      text('use-' + id, value)
     }
-    cards.slamBtn.classList.toggle('empty', !!w || !run.diveReady)
-    cards.boostBtn.classList.toggle('empty', !w && run.fuel <= 0)
+    cards.slamBtn.classList.toggle('empty', !!w || !!run.gate || !!fever || !run.diveReady)
+    cards.boostBtn.classList.toggle('empty', !w && (!!fever || run.fuel <= 0))
     cards.boostBtn.classList.toggle('on', run.boosting || !!w?.extra)
     cards.slamBtn.classList.toggle('on', run.diving)
     text(
@@ -370,6 +409,7 @@ export function playArcade(ctx) {
             event.combo,
           )
       } else if (type === 'gem') announce('GEM!', '+1', type)
+      else if (type === 'save') announce(captions.save, 'Next hoop +200', type)
       else if (type === 'bounce' && event.extra && event.extra !== 'fever')
         announce(event.extra === 'skip' ? 'SKIP SHOT!' : 'REBOUND!', points, 'slam')
       else if (captions[type] && type !== 'dive') announce(captions[type], points, type)
@@ -407,16 +447,9 @@ export function playArcade(ctx) {
   }
   function trigger(id) {
     if (run.gate || run.warp) return
-    if (id === 'fever') {
-      if (run.fevers && !run.fever) use = id
-      return
-    }
-    if (!run.powers[id]) return
-    if (id === 'warp') {
-      const toll = gateCost(run.jumps)
-      if (run.gems < toll) return announce('NOT ENOUGH GEMS', `${run.gems} of ${toll}`, 'gem')
-      if (!gateReady(run)) return announce('NOT YET', 'Fly a little farther', 'gem')
-    } else if (!run.uses[id]) return announce('ALL USED UP', '', 'gem')
+    if (id === 'fever' ? !run.fevers && !run.fever : !run.powers[id]) return
+    const reason = blocked(id)
+    if (reason) return announce(id === 'fever' ? 'RAINBOW FEVER' : powerById(id).name, reason, 'gem')
     use = id
   }
   function clearControls() {
@@ -517,9 +550,10 @@ export function playArcade(ctx) {
      <div class="fr-info">
        <p><b>One throw. Go as far as you can.</b> Grab the disc, pull back for power and flick forward. A straight, fast flick adds speed. You can also hold Throw or Space and let go at full charge. Arrow keys set loft and aim.</p>
        <p>${ring}<span><b>Chain the hoops.</b> Steer with the arrows, A/D or a drag. Each hoop refills fuel. Miss one and the chain resets.</span></p>
+       <p>${icon('Orbit', 36)}<span><b>Journey</b> tracks progress through the lands, including wormhole skips. <b>Disc</b> shows your speed along the track.</span></p>
        <p>${icon('Zap', 36)}<span><b>Hold Boost</b> or Space to climb. Press <b>Slam</b> or S to dive for a rebound. Land on bounce pads and poppers, and fly through blue swooshes.</span></p>
        <p>${coin}<span><b>Coins</b> buy discs and upgrades. Rarer discs multiply every coin you earn.</span></p>
-       <p>${gem}<span><b>Gems</b> are very rare. They unlock styles and powers like wormholes. Some powers get a button in flight (E, Q or R).</span></p>
+       <p>${gem}<span><b>Gems</b> unlock powers and styles. Use E, Q or R for equipped powers. Press F or tap the rainbow to spend one Fever charge per throw.</span></p>
        <small>Gamepad · Left stick aims and steers. A throws and boosts. B slams. Y, X and RB use powers. Start pauses.</small>
      </div>
      <div class="dialog-footer">${flying ? button('exit', 'Give up', 'fr-light') : ''}${button('resume', flying ? 'Resume' : 'Got it', 'fr-gold')}</div>`,
@@ -543,16 +577,16 @@ export function playArcade(ctx) {
       'Settings',
       `<div class="fr-settings">
         ${slider('music', 'Music')}${slider('sfx', 'Sound effects')}
-        ${choice('units', 'Distance', [
-          ['ft', 'Feet'],
-          ['m', 'Meters'],
+        ${choice('units', 'Units', [
+          ['ft', 'Feet and mph'],
+          ['m', 'Meters and km/h'],
         ])}
         ${choice('quality', 'Graphics', [
           ['high', 'High'],
           ['low', 'Low'],
         ])}
         ${toggle('reduced', 'Reduce motion')}
-        <small>Distance and graphics change the next time you open the game.</small>
+        <small>Graphics change the next time you open the game.</small>
       </div>
       <div class="dialog-footer">${button('resume', 'Done', 'fr-gold')}</div>`,
     )
@@ -568,6 +602,7 @@ export function playArcade(ctx) {
               : input.value
         ctx.applySettings()
         commit()
+        if (set === 'units') render()
       }
   }
   function pause(kind = 'help') {
@@ -719,7 +754,7 @@ export function playArcade(ctx) {
       dive = true
     else if (phase === 'flight' && code === 'KeyF') trigger('fever')
     else if (phase === 'flight' && useKeys.includes(code)) {
-      const move = moves()[useKeys.indexOf(code)]
+      const move = moves[useKeys.indexOf(code)]
       if (move) trigger(move.id)
     }
   })
@@ -780,7 +815,7 @@ export function playArcade(ctx) {
     if (phase === 'flight' && down & 16) trigger('fever')
     if (phase === 'flight')
       [8, 4, 32].forEach((bit, i) => {
-        const move = down & bit && moves()[i]
+        const move = down & bit && moves[i]
         if (move) trigger(move.id)
       })
   }

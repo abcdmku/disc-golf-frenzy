@@ -1,12 +1,12 @@
-import { SPAN } from './arcade-journey.js'
+import { afterJump, depthAt } from './arcade-journey.js'
 
 // A wormhole only ever opens when the pilot spends gems on it. Nothing on the
 // track charges one or pulls the rider back in, so a jump can't repeat.
-// It skips part of the journey, measured in lands. Later ones in the same run
-// skip less, so the far end is always earned by throwing.
-const skips = [0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
+// Even the best timed supernova skips just under a land (0.44 * 1.5 * 1.5).
+// Every repeat in one throw covers half as much as the last.
+const skips = [0, 0.16, 0.2, 0.24, 0.28, 0.32, 0.36, 0.4, 0.44]
 export const driveLevel = (n) => Math.min(skips.length - 1, Math.max(0, Math.trunc(n) || 0))
-export const jumpDepth = (level, jumps = 0) => skips[driveLevel(level)] * 0.6 ** jumps
+export const jumpDepth = (level, jumps = 0) => skips[driveLevel(level)] * 0.5 ** jumps
 export const boostWindow = (u) => u >= 0.32 && u <= 0.73
 
 // Each extra wormhole in the same run costs twice as much as the last, and the
@@ -55,7 +55,10 @@ export function openGate(r) {
 // can't be missed and never wastes the gem.
 export function approachGate(r) {
   const g = r.gate
-  r.vz = Math.max(r.vz, 41)
+  // Keep normal air resistance on fast entries so the approach itself
+  // doesn't become another boost. A fading throw still reaches the mouth.
+  const drag = 0.026 * r.vz + 0.0011 * (r.vz * r.vz)
+  r.vz = Math.max(r.vz - drag / 120, 26)
   const left = Math.max(1 / 120, (g.z - r.z) / r.vz)
   const pull = Math.min(1, 0.05 + ((r.z - g.from) / (g.z - g.from)) ** 2)
   r.vx += ((g.x - r.x) / left - r.vx) * pull
@@ -96,15 +99,17 @@ export function travelWarp(r, dt, boost) {
     r.slingshots++
   }
   const v = w.boostAt === null ? 0 : (u - w.boostAt) / (1 - w.boostAt)
-  const depth = (r.z * r.rate) / SPAN + r.warpDepth + w.skip * ease(u) + w.extra * ease(v)
+  const depth = depthAt(r.z, r.rate, r.warpDepth) + w.skip * ease(u) + w.extra * ease(v)
   if (u < 1) return depth
-  r.warpDepth += w.skip + w.extra
+  r.warpDepth = afterJump(r.z, r.rate, r.warpDepth, w.skip + w.extra)
   r.warp = null
-  r.vz = Math.min(r.speedLimit, r.vz + 2 + w.tier * 0.32 + (w.extra ? 3 : 0))
+  // Keep whatever spin the disc brought in. Repeated jumps give less lift
+  // and thrust, and only a successful slingshot tops up the tank.
+  const kick = (1 + w.tier * 0.15 + (w.extra ? 1 : 0)) / r.jumps
+  r.vz = Math.min(r.speedLimit, r.vz + kick)
   r.vx *= 0.3
-  // Out of the far end like a fresh throw, skip shot and all.
-  r.vy = Math.max(4, 15 - r.y * 0.7)
-  r.hot = true
-  r.fuel = Math.min(100, r.fuel + (w.extra ? 10 : 4))
+  r.vy = Math.max(2, 9 - r.y * 0.7) + 3 / r.jumps
+  r.grounded = false
+  if (w.extra) r.fuel = Math.min(100, r.fuel + 4 / r.jumps)
   return depth
 }

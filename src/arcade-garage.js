@@ -16,6 +16,7 @@ import {
   wearStyle,
 } from './arcade-save.js'
 import { DISCS, RARITY_COLORS } from './arcade-discs.js'
+import { FEVER } from './arcade-physics.js'
 import { FEVER_PACKS, GEM_PACKS, POWERS, powerById } from './arcade-powers.js'
 import { STYLES, styleOf } from './arcade-style.js'
 import { jumpDepth, untilSupernova } from './arcade-warp.js'
@@ -23,13 +24,16 @@ import { icon } from './graphics.js'
 import './arcade-garage.css'
 
 const number = (n) => Math.round(n).toLocaleString('en-US')
+const suffixes = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No']
 // 950 · 12.5K · 1.25M · 340B. Always rounds down, so a price never looks met early.
 export function short(n) {
   if (n < 10000) return number(n)
-  const tier = Math.min(4, Math.floor(Math.log10(n) / 3))
+  let tier = 1
+  while (tier < suffixes.length && n >= 1000 ** (tier + 1)) tier++
+  if (tier === suffixes.length) return n.toExponential(2).replace('e+', 'e')
   const scaled = n / 1000 ** tier
   const step = scaled < 10 ? 100 : scaled < 100 ? 10 : 1
-  return Math.floor(scaled * step + 1e-9) / step + 'KMBT'[tier - 1]
+  return Math.floor(scaled * step + 1e-9) / step + suffixes[tier]
 }
 export const garageCoin = `<svg class="fr-bolt" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="21" r="17" fill="#ef7d06" stroke="#2b144a" stroke-width="3"/><circle cx="20" cy="19" r="16" fill="#ffcb21" stroke="#fff285" stroke-width="2"/><path fill="#ff9305" d="M8 25A13 13 0 0 0 32 14Z"/><path d="M18 6h11l-7 10h7L13 33l4-11H10Z" stroke-width="2" stroke-linejoin="round" stroke="#8d4307" fill="#fff599"/></svg>`
 export const garageGem = `<svg class="fr-gem" viewBox="0 0 40 40" aria-hidden="true" stroke="#2b144a" stroke-width="2.600" stroke-linejoin="round"><path d="M10 7h20l8 11-18 17L2 18z" fill="#b83bff"/><path d="M10 7h20l-5 11H15z" fill="#f0b3ff" stroke="none"/><path d="M10 7L2 18h13z" fill="#d97bff" stroke="none"/><path d="M15 18h10l-5 17z" fill="#9320ea" stroke="none"/><path d="M10 7h20l8 11-18 17L2 18zM2 18h36" fill="none"/></svg>`
@@ -112,15 +116,20 @@ function powers(a) {
       ? `<button class="fg-slot locked ${a.gems >= next ? '' : 'short'}" data-slot ${a.gems >= next ? '' : 'aria-disabled="true"'}>${icon('Lock', 20)}<span>${gems(next)}</span></button>`
       : `<div class="fg-slot locked">${icon('Lock', 20)}<span>Locked</span></div>`
   })
-  const effect = (power, level) =>
-    power.id === 'warp'
-      ? `Skips ${Math.round(jumpDepth(level) * 100)}% of a land`
-      : power.levels[level - 1]
+  function effect(power, level) {
+    const stages = level ? [level] : []
+    if (level < power.prices.length) stages.push(level + 1)
+    if (power.id === 'warp') {
+      const skip = stages.map((stage) => Math.round(jumpDepth(stage) * 100) + '%').join(' → ')
+      return `First jump · ${skip} of a land`
+    }
+    return stages.map((stage) => power.levels[stage - 1]).join(' → ')
+  }
   const fever = `<article class="fg-row fg-fever" style="--tier:${RARITY_COLORS.Secret}">
     <div class="fg-icon">${icon('Rainbow', 38)}</div>
     <div class="fg-text">
       <h3>Rainbow Fever <span class="fg-owned">×${number(a.fevers)}</span></h3>${badge('Secret')}
-      <p>Six seconds of madness. Your disc flies itself through every hoop, each one adds time, and coins count triple. One charge, one use. You might find one on the track.</p>
+      <p>Use one charge per throw. Your disc steers through hoops for ${FEVER.time} seconds and each hoop adds ${FEVER.hoop} seconds. Coins count triple. Afterburn and Shockwave wait until Fever ends.</p>
     </div>
     <div class="fg-actions">${FEVER_PACKS.map(({ count, gems: cost }) =>
       buy(
@@ -144,7 +153,7 @@ function powers(a) {
       <div class="fg-text">
         <h3>${name}</h3>${badge(rarity)}
         <p>${description}${id === 'warp' && level ? ` Supernova in ${untilSupernova(a.wormholes)}.` : ''}</p>
-        <p class="fg-effect">${level ? effect(power, level) : ''}${level && cost !== null ? ' → ' : ''}${cost === null ? '' : effect(power, level + 1)}</p>
+        <p class="fg-effect">${effect(power, level)}</p>
         ${pips(level, prices.length)}
       </div>
       <div class="fg-actions">
@@ -271,7 +280,7 @@ export function showGarage(ctx, refresh, tab = 'discs') {
       <div class="fg-tabs" role="group" aria-label="Garage sections">${tabs.map(([id, symbol, label]) => `<button data-garage-tab="${id}" aria-pressed="${tab === id}">${icon(symbol, 20)} ${label}</button>`).join('')}</div>
       ${views[tab]()}
       <p role="status" class="fg-caption ${message ? 'fg-success' : ''}">${message || tips[tab]}</p>
-      <p class="fg-totals">Best ${distance(best.distance)} · ${number(best.hoops)} hoops · ×${number(best.combo)} chain · ${number(a.runs)} ${a.runs === 1 ? 'run' : 'runs'}
+      <p class="fg-totals">Best journey ${distance(best.distance)} · ${number(best.hoops)} hoops · ×${number(best.combo)} chain · ${number(a.runs)} ${a.runs === 1 ? 'run' : 'runs'}
         ${a.runs ? '<button data-garage-reset>Start over</button>' : ''}</p>`
     if (!focus) return
     const target = root.querySelector(focus) ?? root.querySelector('[aria-pressed=true]')
@@ -341,7 +350,7 @@ export function showGarage(ctx, refresh, tab = 'discs') {
       settle(
         buyFever(ctx.save, +fever),
         `[data-fever="${fever}"]`,
-        `${fever === '1' ? 'One charge' : fever + ' charges'} ready. Press F or the rainbow button in flight!`,
+        `${fever === '1' ? 'One charge' : fever + ' charges'} ready. Press F or tap the rainbow once per throw.`,
       )
     else if (pack)
       settle(addGems(ctx.save, +pack), `[data-pack="${pack}"]`, `Added ${number(+pack)} gems.`)

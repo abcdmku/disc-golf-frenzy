@@ -269,7 +269,7 @@ export function createRider(scene, settings) {
     scene.add(g)
     return g
   })
-  let worn, disc
+  let worn, disc, pairRun
   let spin = 0
   const lag = [new T.Vector3(), new T.Vector3()]
   function wear(id) {
@@ -296,7 +296,8 @@ export function createRider(scene, settings) {
     const still = settings.reduced
     disc.time.value = still ? 4 : clock
     const flying = phase === 'flight' && !run.done
-    if (flying && !still) spin -= dt * (9 + run.vz * 0.16)
+    // Limit the spin so markings stay legible at interstellar speeds.
+    if (flying && !still) spin -= dt * (9 + Math.min(92, run.speed) * 0.16)
     spinning.rotation.y = spin
     const attached = Object.keys(run.powers ?? {})
     lights.forEach((arc, i) => {
@@ -317,8 +318,9 @@ export function createRider(scene, settings) {
       const goal = lag[i]
       const x = model.position.x + side * reach,
         y = model.position.y + 0.1 + (still ? 0 : 0.08 * Math.sin(clock * 3 + i * 2))
-      if (goal.lengthSq() === 0 || Math.abs(goal.z - model.position.z) > 8)
-        goal.set(x, y, model.position.z)
+      // In late lands the disc can cross tens of metres in a single frame.
+      // Reset only when the Wingmen join a new throw.
+      if (pairRun !== run) goal.set(x, y, model.position.z)
       const ease = 1 - Math.exp(-11 * dt)
       goal.x += (x - goal.x) * ease
       goal.y += (y - goal.y) * ease
@@ -326,6 +328,7 @@ export function createRider(scene, settings) {
       g.position.copy(goal)
       g.rotation.set(model.rotation.x, -spin * side, model.rotation.z * 1.3)
     })
+    pairRun = level && phase === 'flight' ? run : null
   }
   return {
     model,

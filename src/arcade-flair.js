@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { roadOffset } from './arcade-bend.js'
+import { project, stretch } from './arcade-journey.js'
 import { styleOf } from './arcade-style.js'
 
 // Trails, auras and impacts bought with gems. Particles are one instanced
@@ -188,8 +190,8 @@ export function createFlair(scene, settings) {
         return b
       })
       let open = 0
-      return (t, run) => {
-        open += ((run.done ? 0 : min(1, run.vz / 55)) - open) * 0.06
+      return (t, forward) => {
+        open += (min(1, forward / 55) - open) * 0.06
         blades.forEach((b, i) => {
           const a = (i / blades.length) * TAU + t * (0.8 + open * 3)
           b.position.set(cos(a) * 0.74, -0.03, sin(a) * 0.74)
@@ -241,14 +243,20 @@ export function createFlair(scene, settings) {
   let debt = 0
   const flat = new T.Vector3(),
     last = new T.Vector3()
-  function trail(id, at, dt, t, run, model) {
+  function trail(id, at, dt, t, forward, model) {
     const rate = { pixel: 46, bubble: 20, fire: 90, bolt: 26, ink: 44, prism: 110, echo: 0 }[id]
     if (rate === undefined) return
-    debt = min(20, debt + dt * rate * (low ? 0.5 : 1) * min(1, run.vz / 20))
-    while (debt >= 1) {
-      debt--
-      const u = random()
-      flat.lerpVectors(last, at, u)
+    // Keep the same density per metre through an upgraded throw. At low
+    // frame rates only fill the part still in front of the chase camera.
+    const distance = last.distanceTo(at)
+    const visible = min(distance, 13)
+    const amount = max(dt * min(1, forward / 20), visible / 48)
+    debt = min(20, debt + amount * rate * (low ? 0.5 : 1))
+    const count = floor(debt)
+    debt -= count
+    for (let i = 0; i < count; i++) {
+      const u = ((i + random()) / count) * (distance ? visible / distance : 0)
+      flat.lerpVectors(at, last, u)
       const side = wild(0.55)
       flat.x += side
       if (id === 'pixel')
@@ -318,17 +326,24 @@ export function createFlair(scene, settings) {
             model.geometry,
             new T.MeshBasicMaterial({ transparent: true, depthWrite: false }),
           )
-          g.userData.trail = []
           scene.add(g)
           ghosts.push(g)
         }
-      history.unshift([at.x, at.y, at.z, run.time])
-      if (history.length > 60) history.pop()
+      // Sample along the actual track. A time-only delay can put even
+      // the first echo behind the camera at full speed.
+      const point = history.length < 60 ? new T.Vector3() : history.pop()
+      history.unshift(point.copy(at))
+      const gap = min(1, max(0.24, forward * 0.045))
+      let j = 1
       ghosts.forEach((g, i) => {
-        const h = history.find(([, , , when]) => run.time - when >= (i + 1) * 0.045)
-        g.visible = !!h
-        if (!h) return
-        g.position.set(h[0], h[1], h[2])
+        const z = at.z + (i + 1) * gap
+        while (j < history.length && history[j].z < z) j++
+        g.visible = j < history.length
+        if (!g.visible) return
+        const a = history[j - 1],
+          b = history[j]
+        g.geometry = model.geometry
+        g.position.lerpVectors(a, b, (z - a.z) / (b.z - a.z))
         g.material.color.copy(hue(0.55 + i * 0.07, 0.9, 0.65)).multiplyScalar(1.3)
         g.material.opacity = 0.42 * (1 - i / 6)
         g.scale.setScalar(1 - i * 0.07)
@@ -340,17 +355,24 @@ export function createFlair(scene, settings) {
 
   // --- Impacts ----------------------------------------------------------------
   const centre = new T.Vector3()
-  function burst(id, e, big) {
+  function burst(id, e, run, offset, forward, dt) {
     if (id === 'none' || id === 'confetti') return // the plain hit, and arcade-effects.js
-    centre.set(e.x, e.y, -e.z)
-    const n = floor((big ? 56 : 30) * (low ? 0.4 : 1) * (settings.particles ?? 1))
+    centre.set(e.x, e.y, -project(e.z, run.rate, offset))
+    // Start the burst on its contact tick, even when one frame covers
+    // more than the distance from the disc to the chase camera.
+    const age = min(0, max(0, run.time - e.time) - dt)
+    // Carry the sparks forward with the disc's excess speed so the entire
+    // burst does not disappear behind the camera within one frame.
+    const carry = max(0, forward - 44)
+    const n = floor((e.type === 'hoop' ? 30 : 56) * (low ? 0.4 : 1) * (settings.particles ?? 1))
     const first = random()
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU,
         s = 4 + random() * 9
-      const v = [cos(a) * s, sin(a) * s, -26 - random() * 12]
+      const v = [cos(a) * s, sin(a) * s, -26 - random() * 12 - carry]
       if (id === 'paint')
         emit(centre, v, {
+          age,
           shape: SPLAT,
           size: 0.25 + random() * 0.65,
           color: hue(first + (i % 3) * 0.3, 1, 0.56),
@@ -361,6 +383,7 @@ export function createFlair(scene, settings) {
         })
       else if (id === 'blocks')
         emit(centre, v, {
+          age,
           shape: BLOCK,
           size: 0.14 + random() * 0.3,
           color: hue(first + random() * 0.12, 0.9, 0.6),
@@ -371,6 +394,7 @@ export function createFlair(scene, settings) {
         })
       else if (id === 'works')
         emit(centre, [v[0] * 1.5, v[1] * 1.5, v[2]], {
+          age,
           shape: i % 4 ? DOT : STREAK,
           size: i % 4 ? 0.2 : 0.7,
           turn: a - PI / 2,
@@ -382,8 +406,9 @@ export function createFlair(scene, settings) {
         })
       else if (id === 'implode') {
         const r = 5 + random() * 3
-        flat.set(e.x + cos(a) * r, e.y + sin(a) * r, -e.z - 6)
-        emit(flat, [0, 0, -34], {
+        flat.set(e.x + cos(a) * r, e.y + sin(a) * r, centre.z - 6)
+        emit(flat, [0, 0, -34 - carry], {
+          age,
           shape: STREAK,
           size: 0.9,
           turn: a - PI / 2,
@@ -397,30 +422,45 @@ export function createFlair(scene, settings) {
   }
 
   let read = 0,
-    previous
+    previous,
+    lastOffset,
+    lastTrail
   function update({ run, phase, clock, dt, flair = {} }, model, mesh) {
     const still = settings.reduced
+    const offset = roadOffset(run)
+    const flying = phase === 'flight' && !run.done && !run.warp
+    const forward = flying ? run.vz * stretch(run.z, run.rate, offset) : 0
     wear(still && flair.aura !== 'none' ? 'halo' : (flair.aura ?? 'none'))
     aura.position.copy(model.position)
     aura.rotation.copy(model.rotation)
     // Keep the hand clear until the disc is away.
     aura.scale.setScalar(phase === 'flight' || phase === 'over' ? min(1, 0.55 + run.time * 1.5) : 0.9)
-    animate(still ? 1 : clock, run)
-    if (previous !== run) {
+    animate(still ? 1 : clock, forward)
+    // A jump changes the projection of every point on the track. Do not
+    // interpolate across the gap or re-emit the old world's impacts.
+    if (previous !== run || lastOffset !== offset || lastTrail !== flair.trail) {
+      if (previous !== run) read = 0
+      else if (lastOffset !== offset) read = run.events.length
       previous = run
-      read = 0
+      lastOffset = offset
+      lastTrail = flair.trail
+      for (const b of bits) b.life = 0
+      debt = 0
       history.length = 0
       last.copy(model.position)
       hideGhosts()
     }
-    if (phase === 'flight' && !run.done && !run.warp && !still)
-      trail(flair.trail, model.position, dt, clock, run, mesh)
+    if (flying && !still) trail(flair.trail, model.position, dt, clock, forward, mesh)
     else hideGhosts()
     last.copy(model.position)
     for (; read < run.events.length; read++) {
       const e = run.events[read]
-      if (!still && ['hoop', 'bomb', 'trampoline', 'rocket', 'charge', 'gem'].includes(e.type))
-        burst(flair.impact, e, e.type !== 'hoop')
+      if (
+        !still &&
+        !run.warp &&
+        ['hoop', 'bomb', 'trampoline', 'rocket', 'charge', 'gem'].includes(e.type)
+      )
+        burst(flair.impact, e, run, offset, forward, dt)
     }
     let n = 0
     for (const b of bits) {
@@ -431,15 +471,16 @@ export function createFlair(scene, settings) {
         b.life = 0
         continue
       }
-      const k = Math.exp(-b.drag * dt)
+      const step = min(b.age, dt)
+      const k = Math.exp(-b.drag * step)
       b.vx *= k
-      b.vy = b.vy * k - b.fall * dt
-      b.x += b.vx * dt
-      b.y += b.vy * dt
-      b.z += b.vz * dt
+      b.vy = b.vy * k - b.fall * step
+      b.x += b.vx * step
+      b.y += b.vy * step
+      b.z += b.vz * step
       if (b.pull) {
-        b.x += (b.pull.x - b.x) * min(1, dt * 7)
-        b.y += (b.pull.y - b.y) * min(1, dt * 7)
+        b.x += (b.pull.x - b.x) * min(1, step * 7)
+        b.y += (b.pull.y - b.y) * min(1, step * 7)
       }
       spot.setXYZ(n, b.x, b.y, b.z)
       form.setXYZW(

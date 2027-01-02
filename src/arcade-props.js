@@ -1,8 +1,8 @@
 import * as T from 'three'
-import { bend, bendGLSL, follow } from './arcade-bend.js'
+import { bend, bendGLSL, follow, roadOffset } from './arcade-bend.js'
 import { CRAFT } from './arcade-craft.js'
 import { LOOKS } from './arcade-lands.js'
-import { END, SPAN, landAt } from './arcade-journey.js'
+import { END, depthAt, landAt, project } from './arcade-journey.js'
 import {
   PANELS,
   ballCraft,
@@ -180,11 +180,14 @@ export function createProps(scene, settings) {
     }),
   )
   gate.add(swirl)
+  // A bend can bring a distant portal into view outside its unbent bounds.
+  for (const part of gate.children) part.frustumCulled = false
 
   const spin = new T.Quaternion(),
     burst = new T.Vector3(),
     up = new T.Vector3()
   function update({ run, objects = run.objects, clock, surge, fever = 0 }) {
+    const offset = roadOffset(run)
     const still = settings.reduced
     const time = still ? 0 : clock
     for (const p of pools) p.count = 0
@@ -197,6 +200,8 @@ export function createProps(scene, settings) {
     }
     let first = true
     for (const o of objects) {
+      // Keep the same time to react to a pickup. Only its position along
+      // the road grows, not its size or the distance used for these cues.
       const ahead = o.z - run.z
       const since = hits.get(o.id)
       if (ahead > SEEN || ahead < -14) continue
@@ -205,8 +210,9 @@ export function createProps(scene, settings) {
       // Distant objects grow in, so the far end of the track stays clean.
       const size = o.r * smoothstep(SEEN - ahead, 0, 16)
       const wake = since ?? 0
+      const z = -project(o.z, run.rate, offset)
       pose.rotation.set(0, 0, 0)
-      pose.position.set(o.x, o.y, -o.z)
+      pose.position.set(o.x, o.y, z)
       pose.scale.setScalar(size)
       if (o.type === 'hoop') {
         const out = o.hit ? 1 + smoothstep(wake, 0, 0.15) * 0.45 : 1
@@ -215,10 +221,10 @@ export function createProps(scene, settings) {
         const aim = !o.hit && first
         if (!o.hit) first = false
         // Every hoop wears its own land's colours, one per row.
-        const land = landAt(run.depth + (ahead * run.rate) / SPAN)
+        const land = landAt(depthAt(o.z, run.rate, offset))
         const accents = LOOKS[land].hoops
         // The last land is meant to be dark.
-        const shine = (land === END ? 0.3 : 1) * (1 - 0.65 * fever)
+        const shine = (land === END ? 0.52 : 1) * (1 - 0.65 * fever)
         const wear = (to) => {
           to.setHex(accents[(o.row ?? 0) % 2])
           return fever ? to.lerp(party.setHSL((time * 0.35 + o.id * 0.137) % 1, 1, 0.42), fever) : to
@@ -279,7 +285,7 @@ export function createProps(scene, settings) {
         stamp(heart, other.setHex(0xff7a1a), 2.4)
         for (const way of PANELS) {
           burst.copy(way).applyQuaternion(spin)
-          pose.position.set(o.x, o.y, -o.z).addScaledVector(burst, R * (0.85 + apart * 3.6))
+          pose.position.set(o.x, o.y, z).addScaledVector(burst, R * (0.85 + apart * 3.6))
           pose.quaternion.setFromUnitVectors(up.copy(PANELS[0]), burst)
           pose.scale.setScalar(R * (1 - apart * apart))
           stamp(pillow)
@@ -308,7 +314,7 @@ export function createProps(scene, settings) {
     gate.visible = !!g
     if (!g) return
     const u = T.MathUtils.clamp((run.z - g.from) / (g.z - g.from), 0, 1)
-    gate.position.set(g.x, g.y, -g.z)
+    gate.position.set(g.x, g.y, -project(g.z, run.rate, offset))
     hoops.forEach((m, n) => {
       const i = min(n, 2)
       const grow = smoothstep(u, i * 0.07, 0.34 + i * 0.07)

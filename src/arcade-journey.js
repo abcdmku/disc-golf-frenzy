@@ -16,9 +16,51 @@ export const LANDS = [
   { id: 'singularity', name: 'The Singularity', feet: 2e11 },
 ]
 export const END = LANDS.length - 1
-// Track metres to cross one land with no upgrades.
+// Flight metres per unit of effort before stretching the terrain.
 export const SPAN = 850
 const FOOT = 0.3048
+
+// Cross each land in a little more flight time and a lot more physical space.
+// Keep this curve in sync with shared/Journey.luau. The integrated stretch
+// has no seams at regional boundaries, even between the two ends of a warp.
+const FIRST = 0.9,
+  GROWTH = 0.03125,
+  STRETCH = 0.3,
+  LIMIT = 14
+const baseScale = (rate) => 1 + 0.21 * (rate - 1)
+export const effort = (depth) => depth * (FIRST + GROWTH * Math.max(0, depth))
+function depthFor(e) {
+  return (2 * e) / (FIRST + Math.sqrt(FIRST ** 2 + 4 * GROWTH * Math.max(0, e)))
+}
+export function depthAt(z, rate = 1, offset = 0) {
+  return depthFor((z * rate) / SPAN + offset)
+}
+export function afterJump(z, rate, offset, skip) {
+  return effort(depthAt(z, rate, offset) + skip) - (z * rate) / SPAN
+}
+function length(e, base) {
+  const d = Math.max(0, Math.min(e, LIMIT))
+  return base * e + STRETCH * d * (e - 0.5 * d)
+}
+export function stretch(z, rate = 1, offset = 0) {
+  return baseScale(rate) + STRETCH * Math.max(0, Math.min((z * rate) / SPAN + offset, LIMIT))
+}
+export function project(z, rate = 1, offset = 0) {
+  const base = baseScale(rate)
+  const unit = SPAN / rate
+  return (length(z / unit + offset, base) - length(offset, base)) * unit
+}
+// Physical road metres back to regional depth. The final reach is endless.
+export function roadDepth(road, rate = 1, offset = 0) {
+  const base = baseScale(rate)
+  const d = (road * rate) / SPAN + length(offset, base)
+  const top = length(LIMIT, base)
+  const e =
+    d > top
+      ? LIMIT + (d - top) / (base + STRETCH * LIMIT)
+      : (2 * d) / (base + Math.sqrt(base ** 2 + 2 * STRETCH * Math.max(0, d)))
+  return depthFor(e)
+}
 
 export const landAt = (depth) => Math.min(END, Math.max(0, Math.floor(depth)))
 

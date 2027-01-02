@@ -193,7 +193,20 @@ test('rarer discs cost more, pay more and use the shared rarity ladder', () => {
   const base = pay({})
   for (let i = 1; i < DISCS.length; i++) assert.ok(DISCS[i].coins > DISCS[i - 1].coins)
   assert.ok(Math.abs(pay({ ride: 'gold' }) / base - 3) < 0.03)
-  assert.ok(Math.abs(pay({ powers: { lucky: 3 } }) / base - 1.5) < 0.03)
+})
+
+test('Payday pays its advertised coin bonus at each tier without multiplying gems', () => {
+  const claim = (lucky) =>
+    awardRun(fresh(), { ...sample, ride: 'gold', powers: { lucky }, coins: 1000, gemsFound: 3 })
+  const base = claim(0).earned
+  let prior = base
+  for (const [index, label] of POWERS.find((p) => p.id === 'lucky').levels.entries()) {
+    const { earned, gems } = claim(index + 1)
+    assert(earned > prior)
+    assert(Math.abs(earned / base - (1 + parseInt(label, 10) / 100)) < 0.001)
+    assert.equal(gems, 3)
+    prior = earned
+  }
 })
 
 test('gems settle once per finished run and can never go negative', () => {

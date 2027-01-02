@@ -409,7 +409,8 @@
   text-align: center;
   display: grid;
   justify-items: center;
-  gap: 0.53em;
+  gap: 0.48em;
+  white-space: nowrap;
 }
 .fr-run-range strong {
   color: white;
@@ -418,6 +419,9 @@
     0 0.055em #81edff,
     0 0.115em var(--night);
   white-space: nowrap;
+}
+.fr-powers {
+  display: contents;
 }
 .fr-steer,
 .fr-thrust {
@@ -558,8 +562,13 @@
   text-shadow: 0 0.08em #160c37;
 }
 .fr-bill h2 small {
-  color: #ffdb2e;
-  font-size: 0.49em;
+  display: block;
+  margin-bottom: 0.38em;
+  color: #d8f8ff;
+  font: 900 0.3em/1 var(--body);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  text-shadow: none;
 }
 .fr-totals {
   display: grid;
@@ -591,6 +600,11 @@
 .fr-details {
   font-size: 0.93em;
   color: #efe6ff;
+}
+.fr-details span {
+  white-space: nowrap;
+  font-weight: 900;
+  color: #d8f8ff;
 }
 .fr-earned {
   color: #ffdc4f;
@@ -812,7 +826,11 @@
     0 0.2em #191035,
     0 0.41em 0.51em #130d4c4a;
 }
-.fr-warping .fr-shouts {
+.fr-warping .fr-shouts,
+.fr-warping .fr-steer,
+.fr-warping .fr-slam,
+.fr-warping .fr-use,
+.fr-warping .fr-fuel {
   visibility: hidden;
 }
 .fr-warping .fr-thrust .fr-boost {
@@ -822,55 +840,28 @@
   filter: brightness(1.08);
 }
 .fr-warp:not([hidden]) {
-  position: absolute;
-  left: 50%;
-  top: 33%;
-  transform: translate(-50%, -50%) rotate(-4deg);
   display: grid;
   justify-items: center;
-  gap: 0.15em;
-  text-align: center;
-  color: #fff;
-  white-space: nowrap;
-}
-.fr-warp strong,
-.fr-warp b {
-  font: 400 4.4em/0.94 var(--comic);
-  letter-spacing: 0.035em;
-  paint-order: stroke fill;
-  -webkit-text-stroke: 0.14em var(--night);
-  color: #75faff;
-  text-shadow:
-    0 0.067em #197bbe,
-    0 0.13em #1e0946;
-}
-.fr-warp b {
-  font-size: 3.4em;
-  color: white;
-  text-shadow:
-    0 0.067em #cf63ff,
-    0 0.13em #1e0946;
-}
-.fr-warp span {
-  font: 400 1.35em/1 var(--display);
-  padding: 0.33em 0.85em;
-  background: var(--yellow);
-  border: 0.13em solid var(--night);
-  box-shadow: 0 0.14em var(--night);
-  color: var(--night);
-  text-transform: uppercase;
+  gap: 0.32em;
+  margin-top: 0.15em;
+  padding: 0.48em 1.25em;
   border-radius: 1em;
-  margin-top: 0.5em;
-  transform: rotate(3deg);
+  border: 2px solid #83f4ff;
+  background: #191035e8;
+  font: 1em/1 var(--display);
+  color: #95f3ff;
+  text-transform: uppercase;
 }
-.fr-warp.hit strong {
-  color: #fff367;
-  text-shadow:
-    0 0.067em #f97c25,
-    0 0.13em #1e0946;
+.fr-warp > b {
+  font: 400 1.64em/1 var(--comic);
+  letter-spacing: 0.035em;
+  color: var(--yellow);
 }
-.fr-warp.hit span {
-  background: #91ff9d;
+.fr-warp.hit {
+  border-color: var(--lime);
+}
+.fr-warp.hit > b {
+  color: var(--lime);
 }
 .fr-bill h2 {
   font-size: min(3.16em, 11vw);
@@ -878,21 +869,10 @@
   white-space: nowrap;
   color: #fff371;
 }
-.fr-bill h2 i {
-  display: block;
-  font: 900 0.26em/1 var(--body);
-  letter-spacing: 0.1em;
-  color: var(--lime);
-  margin-top: 0.46em;
-  text-shadow: none;
-}
 .fr-run-range .long {
   font-size: min(3.4em, 4.85vw);
 }
 @media (max-width: 680px) and (orientation: portrait) {
-  .fr-warp {
-    font-size: 0.83em;
-  }
   .fr-run-range {
     top: 4.7em;
   }
@@ -913,10 +893,6 @@
 @media (max-height: 490px), (max-width: 680px) and (orientation: landscape) {
   .fr-run-range .long {
     font-size: 2.44em;
-  }
-  .fr-warp:not([hidden]) {
-    top: 39%;
-    font-size: 0.66em;
   }
   .fr-side,
   .fr-tools {
@@ -990,8 +966,11 @@
   background: linear-gradient(#fff570, #ffae18);
   box-shadow: 0 0 0 2px var(--night);
 }
-.fr-run-range {
-  gap: 0.34em;
+.fr-chain.recovering b {
+  color: #96dfff;
+}
+.fr-chain.recovering i {
+  background: linear-gradient(#96dfff, #7f9bff);
 }
 .fr-run-range small {
   font: 400 1.1em/1 var(--display);
@@ -1000,6 +979,10 @@
   color: #d8f8ff;
   paint-order: stroke fill;
   -webkit-text-stroke: 0.3em var(--night);
+}
+.fr-run-range .fr-label {
+  font-size: 0.86em;
+  letter-spacing: 0.12em;
 }
 .fr-trace {
   position: absolute;
@@ -1159,8 +1142,18 @@
     flex-wrap: wrap;
     justify-content: flex-end;
   }
-  .fr-thrust .fr-use {
-    min-width: 0;
+}
+/* Three attachments and Rainbow Fever fit above Slam and Boost. */
+@media (max-width: 850px), (pointer: coarse) and (max-width: 1050px) {
+  .fr-powers {
+    display: flex;
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 1em);
+    gap: 0.55em;
+  }
+  .fr-powers .fr-use {
+    min-width: 3em !important;
   }
 }
 @media (max-width: 640px) and (orientation: landscape) {
@@ -1257,23 +1250,19 @@
   animation: fr-rainbow 1.6s linear infinite;
 }
 .fr-party {
-  position: absolute;
-  top: 14.5%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(24em, 62vw);
+  width: min(19em, 62vw);
   display: grid;
-  gap: 0.5em;
+  gap: 0.22em;
   justify-items: center;
-  padding: 0.6em 1.1em 0.8em;
-  border-radius: 1.4em;
+  padding: 0.34em 1.1em 0.54em;
+  border-radius: 1em;
   background: #191035cc;
 }
 .fr-party[hidden] {
   display: none;
 }
 .fr-party b {
-  font: 400 2.5em/1 var(--comic);
+  font: 400 1.55em/1 var(--comic);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1285,7 +1274,7 @@
 }
 .fr-party i {
   width: 100%;
-  height: 0.8em;
+  height: 0.46em;
   border-radius: 1em;
   border: 0.2em solid var(--night);
   box-sizing: content-box;
@@ -1313,7 +1302,7 @@
   transition: scale 0.16s;
 }
 .fr-hot .fr-run-range strong {
-  scale: 1.14;
+  scale: 1.08;
 }
 .fr-pop.chain b {
   font-size: calc(3em * var(--size, 1));
@@ -1342,10 +1331,4 @@
 }
 .fr-earned .wild svg {
   color: #ff4fd8;
-}
-
-@media (max-width: 680px) and (orientation: portrait) {
-  .fr-party {
-    top: 18.5%;
-  }
 }

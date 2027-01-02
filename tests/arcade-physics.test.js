@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DISCS } from '../src/arcade-discs.js'
-import { SPAN, metresAt } from '../src/arcade-journey.js'
+import { depthAt, metresAt, project, roadDepth } from '../src/arcade-journey.js'
+import { powerById } from '../src/arcade-powers.js'
 import {
   FEVER,
   MAX_LEVELS,
@@ -245,41 +246,126 @@ test('active power-ups fire once per press and run out', () => {
   assert.equal(bare.rocket, 0)
 })
 
-test('Second Wind relaunches a stopped disc, then lets the run end', () => {
-  const r = track({ powers: { spring: 1 } })
-  Object.assign(r, { y: 0.65, vy: 0, grounded: true, vz: 2.5 })
+test('Afterburn and Shockwave give one usable charge per tier, including from a skid', () => {
+  for (const use of ['rockets', 'charge']) {
+    for (let tier = 1; tier <= powerById(use).prices.length; tier++) {
+      const r = track({ powers: { [use]: tier } })
+      for (let i = 0; i <= tier; i++) {
+        Object.assign(r, { y: 0.65, vy: 0, grounded: true, vz: 2.5, rocket: 0 })
+        stepRun(r, { use })
+        assert.equal(r.grounded, i === tier)
+        if (i < tier) {
+          if (use === 'rockets') assert(r.rocket > 0)
+          else assert(r.vy > 17)
+        }
+        stepRun(r)
+      }
+      assert.equal(r.events.filter((e) => e.type === use).length, tier)
+      assert.equal(r.uses[use], 0)
+    }
+  }
+})
+
+test('firing into an active burn or Fever does not waste spare charges', () => {
+  const r = track({ powers: { rockets: 2, charge: 2 }, fevers: 2 })
+  stepRun(r, { use: 'rockets' })
   stepRun(r)
-  assert(!r.grounded && r.vy > 10 && r.vz > 15)
-  advance(r, 30)
-  assert(r.done)
-  assert.equal(r.events.filter((e) => e.type === 'spring').length, 1)
+  const remaining = r.rocket
+  stepRun(r, { use: 'rockets' })
+  assert(r.rocket < remaining)
+  assert.equal(r.uses.rockets, 1)
+  advance(r, remaining)
+  stepRun(r, { use: 'fever' })
+  assert.equal(r.fever, 4.5)
+  stepRun(r, { use: 'rockets' })
+  stepRun(r, { use: 'charge' })
+  assert.deepEqual([r.uses.rockets, r.uses.charge], [1, 2])
+  advance(r, FEVER.time)
+  stepRun(r, { use: 'fever' })
+  assert.deepEqual([r.fever, r.feversSpent, r.fevers], [0, 1, 1])
 })
 
-test('the Gyro Ring saves a chain and Wingmen widen a hoop', () => {
-  const hoops = [
-    { type: 'hoop', row: 0, r: 2 },
-    { type: 'hoop', row: 1, z: 1, r: 2 },
-    { type: 'hoop', row: 2, z: 2, x: 9, r: 2 },
-    { type: 'hoop', row: 3, z: 3, r: 2 },
-  ]
-  const fly = (powers) => advance(track({ powers }, structuredClone(hoops)), 0.15)
-  assert.equal(fly({}).combo, 1)
-  const saved = fly({ gyro: 1 })
-  assert.deepEqual([saved.combo, saved.uses.gyro], [3, 0])
-  const edge = [{ type: 'hoop', x: 2.9, r: 2 }]
-  assert.equal(advance(track({}, structuredClone(edge)), 0.1).hoops, 0)
-  assert.equal(advance(track({ powers: { wingmen: 3 } }, structuredClone(edge)), 0.1).hoops, 1)
+test('Second Wind gives more range at each tier and still lets a stopped disc finish', () => {
+  let last = 0
+  for (const [i, rescues] of [1, 1, 2].entries()) {
+    const r = track({ powers: { spring: i + 1 } })
+    Object.assign(r, { y: 0.65, vy: 0, grounded: true, vz: 2.5 })
+    stepRun(r)
+    assert(!r.grounded && r.vy > 10 && r.vz > 15)
+    advance(r, 30)
+    assert(r.done && r.z > last)
+    assert.equal(r.events.filter((e) => e.type === 'spring').length, rescues)
+    last = r.z
+  }
 })
 
-test('Glider Wings slow a fall but not a slam', () => {
+test('Steady Spin saves exactly the purchased number of misses in a chain', () => {
+  for (let gyro = 0; gyro <= 3; gyro++) {
+    const fly = (misses) => {
+      const hoops = Array.from({ length: 3 + misses }, (_, i) => ({
+        type: 'hoop',
+        row: i,
+        z: 0.1 + i * 0.5,
+        x: i >= 2 && i < 2 + misses ? 9 : 0,
+        r: 2,
+      }))
+      return advance(track({ powers: { gyro } }, hoops), 0.15)
+    }
+    const saved = fly(gyro)
+    assert.deepEqual([saved.combo, saved.uses.gyro], [3, 0])
+    assert.equal(fly(gyro + 1).combo, 1)
+  }
+})
+
+test('Steady Spin extends a chain for six seconds and rewards the next hoop only', () => {
+  const r = track({ powers: { gyro: 1 } }, [
+    { type: 'hoop', row: 1 },
+    { type: 'hoop', row: 2, z: 1 },
+    { type: 'hoop', row: 3, z: 2, x: 10 },
+    { type: 'hoop', row: 4, z: 3 },
+    { type: 'hoop', row: 5, z: 4, y: 5 },
+  ])
+  while (r.z < 2) stepRun(r)
+  assert.equal(r.comboTime, 6)
+  advance(r, 0.1)
+  assert.deepEqual(
+    r.events.filter((e) => e.type === 'hoop').map((e) => e.points),
+    [200, 300, 600, 500],
+  )
+})
+
+test('Wingmen extend hoop and coin reach more than the reach of a launch pad', () => {
+  for (let wingmen = 0; wingmen <= 3; wingmen++) {
+    for (const [type, reach] of [
+      ['hoop', 1.12 + wingmen * 0.34],
+      ['coin', 1.8 + wingmen * 0.35],
+      ['trampoline', 1.8 + wingmen * 0.1],
+    ]) {
+      const hits = (x) => {
+        const r = track({ powers: { wingmen } }, [{ type, x }])
+        stepRun(r)
+        return r.events.some((event) => event.type === type)
+      }
+      assert(hits(reach - 0.03) && !hits(reach + 0.03), `${type} at tier ${wingmen}`)
+    }
+  }
+})
+
+test('each Featherweight tier slows the fall and leaves a slam alone', () => {
   const fall = (powers, input) => {
     const r = track({ powers })
     r.vy = -1
     r.y = 20
-    return advance(r, 0.4, input).vy
+    return advance(r, 0.4, input)
   }
-  assert(fall({ wings: 3 }) > fall({}) + 1)
-  assert(Math.abs(fall({ wings: 3 }, { dive: true }) - fall({}, { dive: true })) < 0.01)
+  let previous = fall({})
+  for (let wings = 1; wings <= 3; wings++) {
+    const glide = fall({ wings })
+    assert(glide.vy > previous.vy && glide.vz > previous.vz)
+    assert(Math.abs(fall({ wings }, { dive: true }).vy - fall({}, { dive: true }).vy) < 0.01)
+    previous = glide
+  }
+  assert(previous.vy > fall({}).vy + 1)
 })
 
 test('only the first touch of the deck is a skip shot', () => {
@@ -294,22 +380,66 @@ test('only the first touch of the deck is a skip shot', () => {
   assert(r.vy < 6)
 })
 
-test('Throw Power multiplies the ground covered without changing the track', () => {
+test('Throw Power increases physical launch speed at every level and carries the disc farther', () => {
   const { launch } = MAX_LEVELS
+  let last = 0
+  for (let level = 0; level <= launch; level++) {
+    const r = createRun({ levels: { launch: level } })
+    assert.equal(r.speed, 0)
+    assert.equal(r.peakSpeed, 0)
+    stepRun(r)
+    const forward = project(r.z, r.rate, 0) / STEP
+    assert(forward > last, `level ${level}`)
+    assert(Math.abs(r.speed - Math.hypot(forward, (r.y - 3.6) / STEP)) < 1e-8)
+    last = forward
+  }
+  assert(last > 100, 'max launch should cover over 100 track metres per second')
   const weak = advance(createRun({ seed: 4 }), 120)
   const strong = advance(createRun({ seed: 4, levels: { launch } }), 120)
-  assert.equal(weak.depth, weak.z / SPAN)
-  assert.equal(strong.depth, (strong.z * rateAt(launch)) / SPAN)
+  assert.equal(weak.depth, depthAt(weak.z, rateAt(0), 0))
+  assert.equal(strong.depth, depthAt(strong.z, rateAt(launch), 0))
   for (const r of [weak, strong]) assert.equal(r.distance, metresAt(r.depth))
   assert(strong.distance > weak.distance * 15)
   assert(strong.z < weak.z * 3)
+})
+
+test('max gear speed and peak measure actual travel during steering, boosts, hits and landing', () => {
+  const run = createRun({
+    seed: 8,
+    ride: 'eclipse',
+    levels: MAX_LEVELS,
+    flick: 1,
+    powers: { rockets: 3, wings: 3, wingmen: 3 },
+    fevers: 1,
+  })
+  let peak = 0
+  while (!run.done && run.time < 120) {
+    const { x, y, z, tick } = run
+    stepRun(run, {
+      steer: Math.sin(tick * 0.015),
+      boost: tick < 100,
+      use: tick === 120 ? 'rockets' : tick === 420 ? 'fever' : null,
+    })
+    const road = project(run.z, run.rate, 0)
+    const speed = Math.hypot(run.x - x, run.y - y, road - project(z, run.rate, 0)) / STEP
+    peak = Math.max(peak, speed)
+    assert(Math.abs(run.speed - (run.done ? 0 : speed)) < 1e-7)
+    assert(Math.abs(run.peakSpeed - peak) < 1e-7)
+    assert(Math.abs(roadDepth(road, run.rate, 0) - run.depth) < 1e-8)
+  }
+  assert(run.done && run.depth > 4 && run.hoops > 5)
+  for (const type of ['boost', 'rockets', 'fever', 'bounce', 'finish'])
+    assert(
+      run.events.some((e) => e.type === type),
+      type,
+    )
 })
 
 test('Rainbow Fever uses one charge, flies itself through every hoop and triples coins', () => {
   for (let seed = 1; seed <= 60; seed++) {
     const r = createRun({ seed, fevers: 2, levels: { launch: seed % 41 } })
     advance(r, 0.6)
-    const from = r.hoops
+    const start = r.events.length
     stepRun(r, { use: 'fever' })
     assert.deepEqual([r.fevers, r.feversSpent, r.fever], [1, 1, FEVER.time])
     // Neither steering, slamming nor pressing again gets in the way.
@@ -322,7 +452,11 @@ test('Rainbow Fever uses one charge, flies itself through every hoop and triples
       })
       assert(!r.grounded && !r.done && Math.abs(r.x) <= 13 && r.y > 1, `seed ${seed}`)
     }
-    assert(r.hoops - from >= 8 && ticks / 120 > FEVER.time + 0.6, `seed ${seed}: ${r.hoops - from}`)
+    // A hoop on the tick that cools down is a normal hit and cannot extend Fever.
+    const cool = r.events.findIndex((e) => e.type === 'cool')
+    const hits = r.events.slice(start, cool).filter((e) => e.type === 'hoop').length
+    assert(hits >= 8, `seed ${seed}: ${hits}`)
+    assert(Math.abs(ticks * STEP - (4.5 + hits * 0.08)) < STEP)
     assert.equal(r.events.filter((e) => e.type === 'miss').length, 0, `seed ${seed}`)
     assert.equal(r.feversSpent, 1)
     assert.equal(r.events.filter((e) => e.type === 'cool').length, 1)

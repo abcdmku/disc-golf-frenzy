@@ -1,5 +1,7 @@
 import * as T from 'three'
+import { roadOffset } from './arcade-bend.js'
 import { DISCS } from './arcade-discs.js'
+import { project, stretch } from './arcade-journey.js'
 import { STYLES } from './arcade-style.js'
 
 const { sin, cos, PI, exp } = Math
@@ -310,12 +312,13 @@ export function createEffects(scene, settings) {
   scene.add(stamps.mesh, bands.mesh)
   const draw = stamps.add
   let active,
+    offset,
     settle = 0,
-    launched = false,
     now = 0,
     density = 1,
     heat = 0,
     seed
+  const worldZ = (z) => -project(z, active.rate, offset)
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return seed / 4294967296
@@ -327,21 +330,33 @@ export function createEffects(scene, settings) {
     origin = new V()
   const past = Array.from({ length: 64 }, () => new V())
   let length = 0
+  // A fast throw can retire a hoop before its last firework goes out.
+  const struck = new WeakMap()
+  function hoopCentre(run, event) {
+    if (event.objectId == null) return event
+    if (!struck.has(event)) {
+      struck.set(event, run.objects.find((o) => o.id === event.objectId) ?? event)
+    }
+    return struck.get(event)
+  }
 
   // Pickups in the magnet's extended reach arc into the rider. Follow their
   // path to the current disc position so steering cannot break the beam.
   function attract(run, e, t) {
-    if (t >= 0.22 || !(run.levels?.magnet || run.fever)) return
+    if (t >= 0.22 || !(run.levels?.magnet || run.powers?.wingmen || run.fever)) return
     for (const o of run.objects) {
       if (o.id !== e.objectId) continue
       const u = unit(t / 0.22)
+      // At top speed the rider can pass the coin in a few frames. Once
+      // caught, carry it along so it never jumps behind the chase camera.
+      const start = Math.min(worldZ(o.z), origin.z + 2)
       let x, y, z
       for (let i = 0; i <= 10; i++) {
         const f = u * (u * 0.2 + (0.8 * i) / 10),
           bend = sin(f * PI)
         x = o.x + (origin.x - o.x) * f
         y = o.y + (origin.y - o.y) * f + bend * 1.7
-        z = -o.z + (origin.z + o.z) * f
+        z = start + (origin.z - start) * f
         point.set(x, y, z)
         span.set(0.026 + 0.064 * f, 0.08 * f, 0)
         tint.setHex(i < 7 ? mint : gold)
@@ -362,9 +377,12 @@ export function createEffects(scene, settings) {
     const type = e.extra === 'slam' || e.extra === 'skip' ? 'slam' : e.type
     const palette = colors[type]
     if (!palette) return
-    const x = e.x,
-      y = e.y,
-      z = -e.z
+    // Hoops flare around the centre of the struck ring, even if Wingmen
+    // caught its edge. Other impacts happen where the disc was at contact.
+    const hit = type === 'hoop' ? hoopCentre(run, e) : e
+    const x = hit.x,
+      y = hit.y,
+      z = worldZ(hit.z)
     seed = run.seed ^ Math.imul(0xa27c + id, 0x9e3779b1)
     const coin = type === 'coin',
       fire = type === 'bomb' || type === 'charge',
@@ -438,7 +456,7 @@ export function createEffects(scene, settings) {
         )
       }
     }
-    if (type === 'hoop' && (e.combo >= 3 || run.fever > 0)) fireworks(e, t)
+    if (type === 'hoop' && (e.combo >= 3 || run.fever > 0)) fireworks(hit, t)
     const count = Math.round(
       (party ? 1 : 0) *
         (type === 'fever' ? 110 : coin ? 8 : flare ? 20 : boom ? 56 : type === 'hoop' ? 50 : 40) *
@@ -453,9 +471,9 @@ export function createEffects(scene, settings) {
       const h = coin ? 0.065 : boom ? 0.22 : 0.16
       const size = h * (0.65 + 1.3 * random())
       const drift = coin ? 0.69 : 0.36 + random() * 0.54
-      const px = x + c * d + (run.x - x) * drift
-      const py = y + (ground ? Math.abs(s) : s) * d + 0.4 * t + (run.y - y) * drift - 5.5 * t * t
-      const pz = z - (run.z + z) * drift
+      const px = x + c * d + (origin.x - x) * drift
+      const py = y + (ground ? Math.abs(s) : s) * d + 0.4 * t + (origin.y - y) * drift - 5.5 * t * t
+      const pz = z + (origin.z - z) * drift
       const spin = i + t * (random() - 0.5) * 14
       const opacity = 1 - smoothstep(u, 0.28, 1)
       const style = coin
@@ -484,7 +502,7 @@ export function createEffects(scene, settings) {
       const side = (j % 2 ? 1 : -1) * (9 + random() * 9)
       const cx = e.x * 0.4 + side,
         cy = 11 + random() * 8,
-        cz = -e.z - 34 - random() * 26,
+        cz = worldZ(e.z + 34 + random() * 26),
         tone = sample(confetti)
       const rays = Math.round(20 * density)
       for (let i = 0; i < rays; i++) {
@@ -508,14 +526,16 @@ export function createEffects(scene, settings) {
     }
   }
 
-  function streaks(run) {
-    if (settings.reduced || run.done) return
-    const power = unit((run.vz - 25) * 0.022 + heat * 0.68)
+  function streaks(run, speed) {
+    if (settings.reduced || run.done || run.warp) return
+    // Speed changes the weight of the streaks. Their travel follows the
+    // disc, so a boost never slides the air past a stationary rider.
+    const power = unit((speed - 18) / (speed + 30) + heat * 0.38)
     if (power < 0.04) return
     const count = Math.round(96 * density)
     for (let i = 0; i < count; i++) {
       const a = i * 2.3999632
-      const t = (now * (1.53 + power + 0.4 * sin(i)) + i * 0.3561) % 1
+      const t = (1 - origin.z / (74 + 16 * sin(i)) + i * 0.3561) % 1
       const c = cos(a),
         s = sin(a)
       const radial = (0.57 + 0.16 * sin(i * 7) + t * 0.88) / Math.max(Math.abs(c), Math.abs(s))
@@ -535,16 +555,16 @@ export function createEffects(scene, settings) {
     }
   }
 
-  function wake(frame) {
+  function wake(frame, speed) {
     const { run: r, skin, surge = 0 } = frame
     const color = skins[skin] ?? skins.basic
     const fever = r.fever > 0
     const warp = !!r.gate
     const burn = r.rocket > 0 || r.boosting
-    const flying = unit(r.vz / 12) * (1 - smoothstep(settle, 0, 0.24))
-    if (!length || past[0].distanceToSquared(origin) > 0.018) {
+    const flying = unit(speed / 12) * (1 - smoothstep(settle, 0, 0.24))
+    if (past[0].distanceToSquared(origin) > 0.018) {
       const last = past[0]
-      const count = length ? clamp(Math.ceil(last.distanceTo(origin) / 0.19), 1, 36) : 1
+      const count = clamp(Math.ceil(last.distanceTo(origin) / 0.19), 1, 36)
       for (let i = 1; i <= count; i++) {
         const pos = past.pop()
         pos.lerpVectors(last, origin, i / count)
@@ -613,9 +633,9 @@ export function createEffects(scene, settings) {
         const w = 0.57 + 0.12 * sin(now * 58 + side)
         draw(
           FLARE,
-          r.x + side * 0.39,
-          r.y - 0.39,
-          -r.z + 0.77,
+          origin.x + side * 0.39,
+          origin.y - 0.39,
+          origin.z + 0.77,
           w,
           w * 1.12,
           PI + side * 0.31,
@@ -626,15 +646,25 @@ export function createEffects(scene, settings) {
     }
     if (fever) {
       // Rings of every colour peel off the disc.
-      draw(LIGHT, r.x, r.y, -r.z + 0.4, 3.4, 3.4, 0, tint.setHSL((now * 0.8) % 1, 1, 0.6).getHex(), 0.75)
+      draw(
+        LIGHT,
+        origin.x,
+        origin.y,
+        origin.z + 0.4,
+        3.4,
+        3.4,
+        0,
+        tint.setHSL((now * 0.8) % 1, 1, 0.6).getHex(),
+        0.75,
+      )
       for (let i = 0; i < 5; i++) {
         const u = (now * 1.9 + i * 0.2) % 1
         const w = 0.9 + u * 4.6
         draw(
           RING,
-          r.x,
-          r.y,
-          -r.z + u * 7,
+          origin.x,
+          origin.y,
+          origin.z + u * 7,
           w,
           w,
           0,
@@ -647,7 +677,7 @@ export function createEffects(scene, settings) {
       for (let i = 0; i < 4; i++) {
         const u = (now * 3.1 + i * 0.25) % 1
         const w = 0.98 + u * 3.8
-        draw(RING, r.x, r.y, -r.z + u * 4, w, w, 0, i % 2 ? purple : blue, (1 - u) * 0.49)
+        draw(RING, origin.x, origin.y, origin.z + u * 4, w, w, 0, i % 2 ? purple : blue, (1 - u) * 0.49)
       }
     }
   }
@@ -659,7 +689,6 @@ export function createEffects(scene, settings) {
     density = unit(settings.particles ?? 1) * (settings.quality === 'low' ? 0.54 : 1)
     if (run !== active || !playing) {
       active = run
-      launched = false
       length = settle = heat = 0
     }
     stamps.begin()
@@ -667,13 +696,16 @@ export function createEffects(scene, settings) {
     if (playing && density > 0) {
       if (run.done) settle += clamp(dt, 0, 0.125)
       now = run.time + settle
-      if (!launched) {
-        past[0].set(0, 3.6, 0)
-        length = 1
-        launched = true
-      }
+      const next = roadOffset(run)
+      if (offset !== next) length = 0
+      offset = next
       if (frame.disc?.position) origin.copy(frame.disc.position)
-      else origin.set(run.x, run.y, -run.z)
+      else origin.set(run.x, run.y, worldZ(run.z))
+      // Never bridge the teleport with a ribbon stretching back to the entrance.
+      if (!length) {
+        past[0].copy(origin)
+        length = 1
+      }
       stamps.focus(frame.camera, origin)
       let intensity = run.boosting || run.diving || run.rocket > 0 || run.gate ? 1 : 0
       const party = frame.flair?.impact === 'confetti' || run.fever > 0
@@ -686,8 +718,9 @@ export function createEffects(scene, settings) {
         burst(run, e, i, party || ['fever', 'wild'].includes(e.type))
       }
       heat += (intensity - heat) * (1 - exp(-dt * 17))
-      wake(frame)
-      streaks(run)
+      const forward = run.warp ? 0 : run.vz * stretch(run.z, run.rate, offset)
+      wake(frame, forward)
+      streaks(run, forward)
     }
     stamps.end()
     bands.end()

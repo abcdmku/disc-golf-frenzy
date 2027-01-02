@@ -1,11 +1,11 @@
 import * as T from 'three'
-import { landAt } from './arcade-journey.js'
-import { build, waveTime } from './arcade-models.js'
+import { SPAN, effort, landAt, project, roadDepth } from './arcade-journey.js'
+import { build } from './arcade-models.js'
 import { dress, scan, scanTime } from './arcade-scans.js'
 import { follow } from './arcade-bend.js'
 import { groundAt } from './arcade-world.js'
 
-const { sin, cos, PI, floor, abs } = Math
+const { sin, cos, PI, floor, abs, max, min, hypot, ceil } = Math
 const TAU = PI * 2
 const CHUNK = 24
 // Repeatable randomness from a place on the track.
@@ -15,12 +15,34 @@ const dice = (a, b, c) => {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296
 }
 
+// Each forest giant gets a double layer of foliage on its own trunk. The log
+// also uses two shorter copies of the same trunk for its supports.
+const giant = {
+  model: 'giant',
+  dress: 'mossy',
+  band: [6, 0],
+  x: [27, 72],
+  s: [1.1, 1.34],
+  tall: [1.2, 1.5],
+}
+const crowns = ['ash', 'oak'].map((model) => ({
+  model,
+  dress: 'mossy',
+  leaf: 'leaf',
+  only: true,
+  tint: [0xa9d98a, 0xffffc0],
+  band: giant.band,
+}))
+const log = { model: 'log', dress: 'mossy', over: 18, s: [1.04, 1.13], lift: 32.5 }
+
 // What stands where. n: how many per 24 m, x: distance from the middle of the
 // road, s: size, y: height above the ground, tint: colour range.
 // `dress` picks a recolouring from arcade-scans.js, `face` turns a one-sided
 // cliff towards the road, `sink` buries its foot, `tall` stretches it.
 // `leaf` dresses the foliage, and `near` says how close the detailed mesh shows.
-// `over` pieces span the road, one every few chunks. spin and drift animate.
+// `over` pieces span the road, one every few chunks. `site` occurs once in a land.
+// `band` reserves a slot every [period, offset] chunks on one side and a
+// second slot half a period later on the other. Never bunch up big silhouettes.
 export const PLACES = [
   [
     {
@@ -65,7 +87,7 @@ export const PLACES = [
       leaf: 'blade',
       near: 20,
       far: 100,
-      n: 46,
+      n: 33,
       x: [14.4, 34],
       s: [1.5, 3],
     },
@@ -99,25 +121,16 @@ export const PLACES = [
       x: [17, 34],
       s: [2, 3.4],
     },
-    { model: 'basket', n: 0.24, x: [18.5, 23], s: [1.05, 1.2] },
+    { model: 'basket', site: -0.21, x: [20, 23], s: [1.05, 1.2] },
+    { model: 'basket', site: 0.72, x: [21, 24], s: [1.05, 1.2] },
     { model: 'mossrock_1', dress: 'stone', n: 0.45, x: [18.5, 46], s: [2, 5], sink: 0.12 },
     { model: 'mossrock_4', dress: 'stone', n: 0.35, x: [18, 60], s: [2, 4.5], sink: 0.12 },
     { model: 'tree_stump_01', dress: 'mossy', n: 0.15, x: [20, 32], s: [4, 6], sink: 0.08 },
   ],
   [
-    { model: 'giant', dress: 'mossy', n: 1.5, x: [25, 78], s: [0.8, 1.35], tall: [1.35, 1.8] },
-    // Crowns for the giants, far overhead.
-    {
-      model: 'ash',
-      dress: 'mossy',
-      leaf: 'leaf',
-      only: true,
-      n: 2.6,
-      x: [16, 92],
-      s: [46, 70],
-      y: [34, 66],
-      tint: [0xa9d98a, 0xffffc0],
-    },
+    giant,
+    ...crowns,
+    { model: 'periwinkle', dress: 'plain', leaf: 'flower', n: 1, x: [16, 27], s: [1.2, 2.1], far: 78 },
     {
       model: 'oak',
       dress: 'mossy',
@@ -140,9 +153,9 @@ export const PLACES = [
       model: 'fir',
       dress: 'mossy',
       leaf: 'needle',
-      n: 1.4,
-      x: [30, 90],
-      s: [22, 38],
+      n: 1,
+      x: [38, 93],
+      s: [26, 44],
       tint: [0x9cc4a2, 0xe6ffd0],
     },
     {
@@ -179,43 +192,52 @@ export const PLACES = [
     { model: 'mossrock_4', dress: 'stone', n: 0.5, x: [18, 40], s: [2.5, 6], sink: 0.12 },
     { model: 'tree_stump_01', dress: 'mossy', n: 0.4, x: [19, 30], s: [5, 9], sink: 0.08 },
     { model: 'dead_tree_trunk_02', dress: 'mossy', n: 0.4, x: [20, 32], s: [9, 16], sink: 0.03 },
-    { model: 'log', dress: 'mossy', over: 5, s: [1, 1.1], lift: 17 },
+    { model: 'fir', dress: 'mossy', leaf: 'needle', n: 0.9, x: [19, 46], s: [5, 10], far: 150 },
+    log,
   ],
   [
     {
       model: 'namaqualand_cliff_02',
       dress: 'red',
-      n: 0.5,
-      x: [38, 62],
-      s: [36, 54],
+      band: [12, 0],
+      x: [49, 72],
+      s: [58, 78],
       face: true,
       sink: 0.1,
     },
-    { model: 'mountainside', dress: 'red', n: 0.3, x: [60, 84], s: [44, 62], face: true, sink: 0.1 },
+    {
+      model: 'mountainside',
+      dress: 'red',
+      band: [12, 2],
+      x: [70, 96],
+      s: [67, 87],
+      face: true,
+      sink: 0.1,
+    },
     {
       model: 'namaqualand_cliff_01',
       dress: 'red',
-      n: 0.45,
-      x: [25, 40],
-      s: [14, 24],
+      n: 0.2,
+      x: [27, 45],
+      s: [16, 28],
       face: true,
       sink: 0.08,
     },
-    { model: 'hoodoo', dress: 'red', n: 0.55, x: [24, 62], s: [0.5, 1.15] },
+    { model: 'hoodoo', dress: 'red', n: 0.26, x: [28, 65], s: [0.8, 1.45] },
     { model: 'namaqualand_boulder_02', dress: 'red', n: 0.4, x: [18.5, 30], s: [5, 10], sink: 0.06 },
     { model: 'namaqualand_boulder_04', dress: 'red', n: 0.6, x: [17.5, 44], s: [2, 7], sink: 0.15 },
     { model: 'namaqualand_boulder_06', dress: 'red', n: 0.6, x: [17.5, 44], s: [2, 7], sink: 0.15 },
     { model: 'quiver_tree_02', dress: 'plain', n: 0.5, x: [18.5, 36], s: [5, 9] },
     { model: 'quiver_tree_01', dress: 'plain', n: 0.35, x: [20, 44], s: [8, 13] },
-    { model: 'redArch', dress: 'red', over: 5, s: [1, 1.15] },
+    { model: 'redArch', dress: 'red', over: 21, s: [1.65, 1.75], tall: [1.13, 1.2] },
   ],
   [
     {
       model: 'namaqualand_cliff_02',
       dress: 'ice',
-      n: 0.45,
-      x: [40, 66],
-      s: [36, 54],
+      band: [16, 0],
+      x: [53, 78],
+      s: [65, 89],
       face: true,
       sink: 0.1,
       tall: [1, 1.6],
@@ -223,9 +245,9 @@ export const PLACES = [
     {
       model: 'mountainside',
       dress: 'ice',
-      n: 0.35,
-      x: [58, 88],
-      s: [44, 66],
+      band: [16, 3],
+      x: [72, 95],
+      s: [78, 96],
       face: true,
       sink: 0.1,
       tall: [1, 1.4],
@@ -249,15 +271,15 @@ export const PLACES = [
       tall: [1, 2],
     },
     { model: 'boulder_01', dress: 'ice', n: 0.5, x: [18, 40], s: [3, 9], sink: 0.1, tall: [1, 1.8] },
-    { model: 'iceArch', dress: 'ice', over: 5, s: [1, 1.1] },
+    { model: 'iceArch', dress: 'ice', over: 25, s: [1.6, 1.7], tall: [1.1, 1.15] },
   ],
   [
     {
       model: 'namaqualand_cliff_02',
       dress: 'basalt',
-      n: 0.45,
-      x: [40, 66],
-      s: [36, 56],
+      band: [20, 0],
+      x: [54, 78],
+      s: [72, 94],
       face: true,
       sink: 0.1,
       tall: [1, 1.5],
@@ -265,183 +287,152 @@ export const PLACES = [
     {
       model: 'mountainside',
       dress: 'basalt',
-      n: 0.4,
-      x: [56, 84],
-      s: [44, 66],
+      band: [20, 3],
+      x: [73, 96],
+      s: [82, 101],
       face: true,
       sink: 0.1,
       tall: [1, 1.5],
     },
-    { model: 'seaStack', dress: 'basalt', n: 0.35, x: [34, 72], s: [0.5, 1.1] },
+    { model: 'seaStack', dress: 'basalt', band: [20, 16], x: [42, 82], s: [0.97, 1.52] },
     { model: 'boulder_01', dress: 'basalt', n: 0.8, x: [18, 44], s: [3, 10], sink: 0.12 },
     { model: 'namaqualand_boulder_02', dress: 'basalt', n: 0.4, x: [19, 32], s: [6, 11], sink: 0.06 },
-    { model: 'lavaArch', dress: 'basalt', over: 6, s: [1, 1.12] },
+    { model: 'lavaArch', dress: 'basalt', over: 29, s: [1.6, 1.7], tall: [1.26, 1.3], shift: -4.1 },
   ],
   [
-    { model: 'seaStack', dress: 'wet', n: 0.5, x: [36, 95], s: [0.5, 1.25], y: -4 },
-    { model: 'coast_rocks_05', dress: 'wet', n: 0.5, x: [26, 50], s: [14, 26], y: -2.5 },
-    { model: 'coastal_cliff_02', dress: 'wet', n: 0.16, x: [80, 120], s: [90, 130], face: true, y: -6 },
-    { model: 'ship', dress: 'plain', n: 0.1, x: [46, 74], s: [40, 52], y: -2.5, toss: true },
-    { model: 'ocean_buoy', dress: 'plain', n: 0.25, x: [21, 34], s: [6, 9], y: -1.5, toss: true },
-    { model: 'breaker', over: 4, s: [1, 1.15], flip: true, sway: true },
+    // A needle, then a high cape and a low reef, with open water between.
+    stack(-0.15, 0, 69, 1.95),
+    skerry(-0.15, -20, 46, 38),
+    stack(0.49, -18, 118, 2.75),
+    stack(0.49, 19, 76, 1.33),
+    skerry(0.49, -33, 61, 61),
+    skerry(0.49, 46, 51, 31),
+    skerry(-0.85, -23, 70, 66),
+    skerry(-0.85, 15, 46, 29),
+    stack(-0.85, 42, 132, 1.31),
   ],
   [
-    { model: 'whale', dress: 'sea', n: 0.14, x: [30, 62], s: [26, 40], y: [-4, 20], swim: 1 },
-    { model: 'ray', dress: 'sea', n: 0.3, x: [20, 46], s: [8, 15], y: [2, 26], swim: 1.6 },
-  ],
-  [
+    // A whale and the two rays in its wake, followed by a smaller pair.
+    { model: 'whale', dress: 'sea', site: -0.37, x: [80, 94], s: [72, 84], y: [13, 25], swim: 1 },
     {
-      model: 'voyager',
-      dress: 'plain',
-      glow: 0.5,
-      n: 0.12,
-      x: [24, 48],
-      s: [16, 24],
-      y: [2, 30],
-      spin: 0.12,
-      free: true,
+      model: 'ray',
+      dress: 'sea',
+      site: -0.37,
+      along: -32,
+      x: [42, 48],
+      s: [14, 18],
+      y: [3, 7],
+      swim: 1.6,
     },
     {
-      model: 'cassini',
-      dress: 'plain',
-      glow: 0.5,
-      n: 0.12,
-      x: [24, 48],
-      s: [16, 24],
-      y: [2, 30],
-      spin: 0.14,
-      free: true,
-    },
-    {
-      model: 'lander',
-      dress: 'plain',
-      glow: 0.5,
-      n: 0.1,
-      x: [22, 40],
+      model: 'ray',
+      dress: 'sea',
+      site: -0.37,
+      along: -53,
+      x: [56, 62],
       s: [10, 14],
-      y: [0, 24],
-      spin: 0.16,
-      free: true,
+      y: [-5, 0],
+      swim: 1.6,
     },
+    { model: 'ray', dress: 'sea', site: 0.78, x: [46, 52], s: [21, 25], y: [9, 16], swim: 1.6 },
     {
-      model: 'shuttle',
-      dress: 'plain',
-      glow: 0.4,
-      n: 0.08,
-      x: [30, 50],
-      s: [26, 34],
-      y: [0, 26],
-      spin: 0.06,
-      free: true,
+      model: 'ray',
+      dress: 'sea',
+      site: 0.78,
+      along: 26,
+      x: [66, 75],
+      s: [16, 18],
+      y: [19, 26],
+      swim: 1.6,
     },
   ],
   [
-    {
-      model: 'moon_rock_01',
-      dress: 'moon',
-      n: 1.2,
-      x: [22, 90],
-      s: [5, 30],
-      y: [-30, 50],
-      spin: 0.4,
-      free: true,
-    },
-    {
-      model: 'moon_rock_03',
-      dress: 'moon',
-      n: 1.2,
-      x: [20, 90],
-      s: [4, 26],
-      y: [-30, 50],
-      spin: 0.5,
-      free: true,
-    },
-    {
-      model: 'moon_rock_04',
-      dress: 'moon',
-      n: 1.6,
-      x: [18, 70],
-      s: [2, 12],
-      y: [-16, 40],
-      spin: 0.8,
-      free: true,
-    },
-    {
-      model: 'moon_rock_06',
-      dress: 'moon',
-      n: 1.6,
-      x: [18, 70],
-      s: [2, 12],
-      y: [-16, 40],
-      spin: 0.8,
-      free: true,
-    },
+    // Seen in profile against the edge of the Earth.
+    { model: 'shuttle', dress: 'plain', glow: 0.4, site: -0.54, x: [94, 107], s: [62, 76], y: [24, 42] },
   ],
   [
-    {
-      model: 'moon_rock_01',
-      dress: 'geode',
-      n: 0.5,
-      x: [24, 80],
-      s: [5, 22],
-      y: [-24, 44],
-      spin: 0.3,
-      free: true,
-    },
-    {
-      model: 'moon_rock_06',
-      dress: 'geode',
-      n: 0.7,
-      x: [20, 70],
-      s: [2, 11],
-      y: [-16, 36],
-      spin: 0.5,
-      free: true,
-    },
-    { model: 'star', n: 3, x: [20, 110], s: [0.25, 1.2], y: [-40, 70], free: true, pulse: true },
+    fragment(1, -0.1, 0, 118, -27, 91),
+    fragment(6, -0.1, 37, 56, -6, 21),
+    fragment(4, -0.1, 54, 39, 2, 9),
+
+    fragment(3, 0.34, 0, 95, 43, 72),
+    fragment(4, 0.34, -31, 48, 15, 27),
+    fragment(1, 0.34, -43, 32, 4, 8),
+    fragment(6, -0.34, -98, 65, -24, 32),
+
+    fragment(6, -0.55, 0, 119, 28, 118),
+    fragment(3, -0.55, 72, 59, 8, 28),
+
+    fragment(4, 0.75, 0, 52, -18, 37),
+    fragment(6, 0.75, 29, 77, -36, 16),
+    fragment(1, 0.75, -22, 34, -5, 11),
+
+    fragment(3, -0.91, 0, 135, 10, 107),
+    fragment(1, 0.91, 89, 81, -15, 53),
   ],
   [
-    ...[
-      ['marble_bust_01', 0.3, [10, 24]],
-      ['horse_head', 0.25, [10, 22]],
-      ['lion_head', 0.25, [10, 24]],
-      ['chess_knight', 0.25, [9, 20]],
-      ['chess_king', 0.2, [10, 20]],
-      ['horse_statue_01', 0.25, [12, 24]],
-    ].map(([model, n, s]) => ({
-      model,
-      dress: 'chrome',
-      n,
-      x: [20, 60],
-      s,
-      y: [-10, 38],
-      spin: 0.35,
-      free: true,
-    })),
+    fragment(6, 0.18, 0, 109, 12, 74, 'geode'),
+    fragment(1, 0.18, -33, 53, 29, 19, 'geode'),
+    fragment(1, -0.46, 0, 118, -26, 97, 'geode'),
+    fragment(6, -0.46, 36, 53, -8, 26, 'geode'),
+    fragment(1, -0.46, 53, 31, 3, 9, 'geode'),
+    fragment(6, 0.81, 0, 69, 21, 42, 'geode'),
   ],
-  lostThings().map((name) => ({
-    model: `lost_${name}`,
-    dress: 'lost',
-    n: 0.24,
-    x: [4, 30],
-    s: [1.2, 3],
-    y: [-4, 24],
-    spin: 0.3,
-    free: true,
-    drift: true,
-  })),
+  // The twisting track has the 4th Dimension to itself.
+  [],
+  [
+    fragment(4, -0.12, 0, 69, -10, 37, 'slate'),
+    fragment(3, -0.12, 43, 92, 11, 19, 'slate'),
+    fragment(1, -0.42, 0, 61, 13, 24, 'slate'),
+    fragment(6, -0.42, 27, 43, 5, 10, 'slate'),
+  ],
 ]
-// Small things nobody should find out here.
-function lostThings() {
-  return (
-    'rubber_duck_toy alarm_clock schoolchair garden_gnome lightbulb korean_public_payphone pocket_watch ' +
-    'carved_wooden_elephant concrete_cat_statue lantern television ladder_sectioned round_spectacles ukulele gamepad'
-  ).split(' ')
+
+// A site is a fraction of a land, negative to the left and positive to the
+// right. Metre offsets within the group keep its pieces together at any speed.
+function stack(site, along, x, scale) {
+  return {
+    model: 'seaStack',
+    dress: 'wet',
+    site,
+    along,
+    x: [x, x + 5],
+    s: [scale * 0.95, scale * 1.05],
+    y: -3,
+  }
+}
+function skerry(site, along, x, size) {
+  return {
+    model: 'coast_rocks_05',
+    dress: 'wet',
+    site,
+    along,
+    x: [x, x + 4],
+    s: [size * 0.9, size * 1.1],
+    y: -3,
+  }
+}
+function fragment(index, site, along, x, y, size, dress = 'moon') {
+  return {
+    model: 'moon_rock_0' + index,
+    dress,
+    site,
+    along,
+    x: [x, x + 6],
+    y: [y - 3, y + 3],
+    s: [size * 0.9, size * 1.1],
+    spin: size > 32 ? 0.08 : 0.21,
+  }
 }
 
 export function createScenery(root, settings, stage) {
   const low = settings.quality === 'low'
-  const reach = low ? 250 : 400
+  // Broad cliffs and large asteroids remain in the scene until their trailing
+  // ends clear the camera. The empty sky allows a much longer view.
+  const groundReach = low ? 290 : 430
+  const reach = low ? 420 : 760
+  const behind = 5
+  const ahead = ceil(reach / CHUNK)
   const pools = new Map()
   const abort = new AbortController()
   const pose = new T.Object3D()
@@ -454,18 +445,24 @@ export function createScenery(root, settings, stage) {
   const room = {}
   for (const rules of PLACES)
     for (const r of rules) {
-      const chunks = Math.ceil((reach + 60) / CHUNK) + 1
+      const chunks = ceil(min(reach, r.far ?? reach) / CHUNK) + behind + 2
       r.key = [r.model, r.dress, r.leaf, r.only && 'crown'].filter(Boolean).join(':')
-      room[r.key] =
-        (room[r.key] ?? 0) + (r.over ? Math.ceil(chunks / r.over) + 2 : Math.ceil(r.n) * 2 * chunks)
+      const spacing = r.over || (r.band && r.band[0] / 2)
+      const count = r.site ? 1 : spacing ? ceil(chunks / spacing) : ceil(r.n) * 2 * chunks
+      room[r.key] = (room[r.key] ?? 0) + count
     }
+  room[giant.key] += room[log.key] * 2
   // Two meshes per part: copies close enough to throw a visible shadow, and
   // everything else, which scanned models draw with a smaller mesh. Only the
   // first joins the shadow pass.
   function stock(name, near, far = near) {
     if (closed) return
+    // Keep both LODs outside the play corridor, including rotating pieces.
+    const box = new T.Box3()
     const meshes = [near, far].flatMap((parts, i) =>
       parts.map(({ geometry, material, leaf }) => {
+        if (!geometry.boundingBox) geometry.computeBoundingBox()
+        box.union(geometry.boundingBox)
         const mesh = new T.InstancedMesh(geometry, follow(material), room[name])
         const lit = !material.isMeshBasicMaterial
         mesh.count = 0
@@ -477,10 +474,13 @@ export function createScenery(root, settings, stage) {
         return mesh
       }),
     )
+    const extents = box.min.clone().multiplyScalar(-1).max(box.max)
+    const footprint = hypot(extents.x, extents.z)
+    const radius = extents.length()
     stage.admit(meshes, () => {
       if (closed) return
       root.add(...meshes)
-      pools.set(name, meshes)
+      pools.set(name, { meshes, extents, footprint, radius })
       dirty = true
     })
   }
@@ -525,8 +525,133 @@ export function createScenery(root, settings, stage) {
 
   let window = '',
     edge = 0
-  function update({ run, clock, phase }, { rate, warp, land }) {
-    // This land first, then the next, then as far as a wormhole could jump.
+  const moving = []
+  // Use the same final 46 m transition as the ground shader. A trunk just
+  // before the canyon can stand much higher than it does on flat woodland.
+  const borders = []
+  function soil(x, z, at) {
+    while (at > 0 && z < borders[at - 1]) at--
+    while (at < 5 && z >= borders[at]) at++
+    const start = groundAt(at, x, -z)
+    if (at === 5 || z <= borders[at] - 46) return start
+    const t = T.MathUtils.smoothstep(z, borders[at] - 46, borders[at])
+    return start + (groundAt(at + 1, x, -z) - start) * t
+  }
+
+  function canopy(x, y, z, height, yaw, shade) {
+    for (const [i, rule] of crowns.entries()) {
+      const stock = pools.get(rule.key)
+      if (!stock) continue
+      pose.position.set(x, y + height * (i ? 0.66 : 0.56), -z)
+      pose.rotation.set(0, yaw + i * 2.4, 0)
+      pose.scale.setScalar(height * (i ? 0.56 : 0.62))
+      place(stock.meshes, rule, shade)
+    }
+  }
+  function crossing(pool, rule, z, roll) {
+    const s = rule.s[0] + (rule.s[1] - rule.s[0]) * roll(1)
+    const yaw = rule === log ? 0.48 * (roll(5) - 0.5) : 0
+    const tilt = rule === log ? (roll(6) < 0.5 ? 1 : -1) * (0.075 + 0.04 * roll(7)) : 0
+    // The scanned log is centred at its axis, 46.8 m tip to tip. Use a
+    // pair of 45.6 m trees cut to fit under the actual ends on each bank.
+    if (rule === log) {
+      const trunks = pools.get(giant.key)
+      if (!trunks) return
+      for (const side of [-1, 1]) {
+        const length = side * 20 * s
+        const x = length * cos(tilt) * cos(yaw)
+        const along = z + length * cos(tilt) * sin(yaw)
+        const y = soil(x, along, 1) - 0.6
+        const width = (0.4 + 0.09 * roll(side + 9)) * s
+        pose.position.set(x, y, -along)
+        pose.rotation.set(0, 0, 0)
+        pose.scale.set(width, (log.lift + length * sin(tilt) + 0.6 - y) / 45.6, width)
+        place(trunks.meshes, giant, roll(side + 3))
+      }
+    }
+    pose.position.set((rule.shift ?? 0) * s, rule.lift ?? 0, -z)
+    pose.rotation.set(0, yaw, tilt, 'XYZ')
+    pose.scale.setScalar(s)
+    if (rule.tall) pose.scale.y *= rule.tall[0] + (rule.tall[1] - rule.tall[0]) * roll(2)
+    place(pool.meshes, rule, roll(3))
+  }
+
+  function stand(r, pool, at, side, z, q) {
+    const s = r.s[0] + (r.s[1] - r.s[0]) * q(3)
+    const yaw = r.face ? -side * (PI / 2 - (r.band ? 0.12 + 0.25 * q(6) : 0.1 + 0.7 * q(6))) : q(6) * TAU
+    const size = pool.extents
+    const width = r.face
+      ? abs(cos(yaw)) * size.x + abs(sin(yaw)) * size.z
+      : r.spin || r.swim || r.model === 'shuttle'
+        ? pool.radius
+        : pool.footprint
+    if (-z > edge + 18 + width * s && !r.face && !r.band) return
+    const x = side * max(15.5 + width * s, r.x[0] + (r.x[1] - r.x[0]) * q(1) ** 1.35)
+    let y = Array.isArray(r.y) ? r.y[0] + (r.y[1] - r.y[0]) * q(4) : soil(x, z, at) + (r.y ?? 0)
+    if (r.face && r.band && at < 5) {
+      const toe = x - side * s * 0.12
+      y = min(y, soil(toe, z - 0.29 * s, at), soil(toe, z + 0.29 * s, at))
+    }
+    if (r.sink) y -= r.sink * s
+    if (r.spin || r.swim) {
+      moving.push({ pool, r, x, y, z, s, a: q(6) * TAU, b: q(8) * TAU, c: q(9) * TAU, shade: q(10) })
+      pool.moving = true
+      return
+    }
+    pose.position.set(x, y, -z)
+    // The NASA scan has its nose along +X and dorsal fin along +Z.
+    if (r.model === 'shuttle') pose.rotation.set(-1.22, 0.53, 0.17, 'YXZ')
+    else pose.rotation.set(0, yaw, 0, 'XYZ')
+    pose.scale.setScalar(s)
+    if (r.tall) pose.scale.y *= r.tall[0] + (r.tall[1] - r.tall[0]) * q(8)
+    place(pool.meshes, r, q(10))
+    if (r === giant) canopy(x, y, z, pose.scale.y * 45.6, yaw, q(10))
+  }
+
+  function arrange(first, rate, warp, seed) {
+    moving.length = 0
+    const location = (depth) => project(((effort(depth) - warp) * SPAN) / rate, rate, warp)
+    for (let i = 0; i < 5; i++) borders[i] = location(i + 1)
+    for (let c = max(0, first - behind); c <= first + ahead; c++) {
+      const middle = (c + 0.5) * CHUNK
+      const at = landAt(roadDepth(middle, rate, warp))
+      const distance = (c - first) * CHUNK
+      if (at < 6 && distance > groundReach) continue
+      PLACES[at].forEach((r, k) => {
+        const pool = pools.get(r.key)
+        if (!pool || r.only || (r.far && distance > r.far)) return
+        const roll = (n) => dice(c, k * 37 + n, at + seed)
+        if (r.over) {
+          if (c >= 3 && c % r.over === 2) crossing(pool, r, middle, roll)
+          return
+        }
+        if (r.site) {
+          const z = location(at + abs(r.site)) + (r.along ?? 0)
+          if (floor(z / CHUNK) === c) stand(r, pool, at, Math.sign(r.site), z, roll)
+          return
+        }
+        if (r.band) {
+          const [period, offset] = r.band
+          const phase = (c + seed + period - offset) % period
+          if (phase === 0 || phase === period / 2)
+            stand(r, pool, at, phase ? 1 : -1, middle + (roll(2) - 0.5) * 9, roll)
+          return
+        }
+        // Small plants and rocks close to the road use the shorter window.
+        if (distance < -48) return
+        for (const side of [-1, 1]) {
+          const n = r.n * (low ? 0.48 : 1)
+          const count = floor(n) + (roll(side * 3 + 11) < n % 1 ? 1 : 0)
+          for (let i = 0; i < count; i++) {
+            const q = (n) => roll(50 + (side > 0 ? 400 : 0) + i * 11 + n)
+            stand(r, pool, at, side, (c + q(2)) * CHUNK, q)
+          }
+        }
+      })
+    }
+  }
+
+  function update({ run, clock }, { z, rate, warp, land }) {
     want(land)
     if (waiting < 4) want(land + 1)
     if (waiting < 2) want(land + 2)
@@ -534,99 +659,47 @@ export function createScenery(root, settings, stage) {
       const name = queue.shift()
       stock(name, build(name))
     }
-    waveTime.value = settings.reduced ? 0 : clock
-    scanTime.value = settings.reduced ? 0 : clock
-    const first = floor(run.z / CHUNK) - 2
-    edge = -(first + 2) * CHUNK
-    const key = [first, rate, warp.toFixed(4), run.seed].join()
+    const time = (scanTime.value = settings.reduced ? 0 : clock)
+    const first = floor(z / CHUNK)
+    const seed = floor(run.seed) & 65535
+    const key = [first, rate, warp, seed].join()
     const fresh = dirty || key !== window
-    window = key
+    if (!fresh && (!moving.length || settings.reduced)) return
     dirty = false
-    const time = settings.reduced ? 0 : clock
-    for (const meshes of pools.values())
-      for (const m of meshes) if (fresh || m.userData.moving) m.count = 0
-    const moving = new Set()
-    const last = first + Math.ceil((reach + 60) / CHUNK)
-    for (let c = first; c <= last; c++) {
-      if (c < 0) continue
-      const middle = (c + 0.5) * CHUNK
-      const at = landAt(middle * rate + warp)
-      PLACES[at].forEach((r, k) => {
-        const meshes = pools.get(r.key)
-        if (!meshes) return
-        const moves = !!(r.spin || r.roll || r.drift || r.pulse || r.sway || r.toss || r.swim)
-        if (moves) moving.add(r.key)
-        else if (!fresh && !meshes[0].userData.moving) return
-        const roll = (n) => dice(c, k * 37 + n, at + run.seed)
-        if (r.over) {
-          // The opening stretch stays clear so you can see where you're going.
-          if (c % r.over !== 2 % r.over || c < 3) return
-          const s = r.s[0] + (r.s[1] - r.s[0]) * roll(1)
-          pose.position.set(0, r.lift ?? 0, -middle)
-          pose.rotation.set(
-            0,
-            r.flip && roll(2) > 0.5 ? PI : 0,
-            r.roll ? time * r.roll * (c % 2 ? 1 : -1) + c * 0.3 : 0,
-          )
-          if (r.sway) pose.position.y = 1.5 * sin(time * 0.9 + c)
-          pose.scale.setScalar(s)
-          place(meshes, r, roll(3))
-          return
-        }
-        for (const side of [-1, 1]) {
-          const count = floor(r.n) + (roll(side * 3 + 11) < r.n % 1 ? 1 : 0)
-          for (let i = 0; i < count; i++) {
-            const q = (n) => roll(50 + (side > 0 ? 400 : 0) + i * 11 + n)
-            const x = side * (r.x[0] + (r.x[1] - r.x[0]) * q(1) ** 1.35)
-            const z = (c + q(2)) * CHUNK
-            if (r.far && z > run.z + r.far) continue
-            const s = r.s[0] + (r.s[1] - r.s[0]) * q(3)
-            let y = Array.isArray(r.y)
-              ? r.y[0] + (r.y[1] - r.y[0]) * q(4)
-              : groundAt(at, x, -z) + (r.y ?? 0)
-            if (r.drift) y += 1.6 * sin(time * 0.4 + q(5) * TAU)
-            if (r.sink) y -= r.sink * s
-            if (r.toss) y += 1.3 * sin(time * 0.9 + q(5) * TAU)
-            if (r.swim) y += s * 0.12 * sin(time * 0.5 * r.swim + q(5) * TAU)
-            pose.position.set(x, y, -z)
-            if (r.free)
-              pose.rotation.set(
-                q(6) * TAU + time * (r.spin ?? 0) * (q(7) - 0.3),
-                q(8) * TAU + time * (r.spin ?? 0) * 0.7,
-                q(9) * TAU,
-              )
-            else if (r.face) pose.rotation.set(0, -side * (PI / 2 - 0.45) + (q(6) - 0.5) * 0.7, 0)
-            else if (r.toss)
-              pose.rotation.set(
-                0.09 * sin(time * 0.8 + q(5) * TAU),
-                q(6) * TAU,
-                0.13 * sin(time * 0.63 + q(7) * TAU),
-              )
-            else if (r.swim)
-              pose.rotation.set(
-                0.16 * sin(time * 0.5 * r.swim + q(5) * TAU + 1.4),
-                (side > 0 ? 0.35 : -0.35) + q(6) * 0.5,
-                0.14 * sin(time * 0.9 * r.swim + q(7) * TAU),
-              )
-            else pose.rotation.set(0, q(6) * TAU, 0)
-            pose.scale.setScalar(s * (r.pulse ? 1 + 0.25 * sin(time * 2.2 + q(5) * TAU) : 1))
-            if (r.tall) pose.scale.y *= r.tall[0] + (r.tall[1] - r.tall[0]) * q(8)
-            place(meshes, r, q(10))
-          }
-        }
-      })
+    window = key
+    edge = -first * CHUNK
+    for (const pool of pools.values()) {
+      if (fresh || pool.moving) for (const m of pool.meshes) m.count = 0
+      if (fresh) pool.moving = false
     }
-    for (const [name, meshes] of pools)
-      for (const m of meshes) {
-        m.userData.moving = moving.has(name)
+    if (fresh) arrange(first, rate, warp, seed)
+    // Static instance buffers stay on the GPU until a new chunk is needed.
+    for (const { pool, r, x, y, z, s, a, b, c, shade } of moving) {
+      pose.position.set(x, y, -z)
+      if (r.spin) {
+        pose.rotation.set(a + time * r.spin * (b / TAU - 0.3), b + time * r.spin * 0.7, c, 'XYZ')
+      } else {
+        const t = time * 0.5 * r.swim + a
+        pose.position.y += s * 0.12 * sin(t)
+        pose.rotation.set(0.16 * sin(t + 1.4), -0.74 + 0.04 * cos(t), 0.14 * sin(1.8 * t + c), 'XYZ')
+      }
+      pose.scale.setScalar(s)
+      place(pool.meshes, r, shade)
+    }
+    for (const pool of pools.values()) {
+      if (!fresh && !pool.moving) continue
+      for (const m of pool.meshes) {
         m.visible = m.count > 0
+        if (!m.visible) continue
         m.instanceMatrix.needsUpdate = true
         if (m.instanceColor) m.instanceColor.needsUpdate = true
       }
+    }
   }
   function place(meshes, r, shade) {
     pose.updateMatrix()
-    const near = pose.position.z > edge - (low ? (r.over ? 75 : 18) : (r.near ?? 62))
+    const limit = r.over ? 75 : low ? 28 : (r.near ?? 62)
+    const near = hypot(max(0, abs(pose.position.x) - 16), pose.position.z - edge) < limit
     for (const m of meshes) {
       if (m.userData.near !== near || m.count >= m.instanceMatrix.count) continue
       if (m.userData.leaf)

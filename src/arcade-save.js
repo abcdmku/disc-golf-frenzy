@@ -38,7 +38,9 @@ export const MAX_SLOTS = SLOT_PRICES.length + 1
 
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
-const isDistance = (n) => Number.isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER
+// Journey metres grow exponentially past the Singularity. Records are
+// floating-point measurements, while wallet balances must stay exact.
+const isDistance = (n) => Number.isFinite(n) && n >= 0
 
 // The first release had five levels per upgrade, a Warp Drive bought with
 // the same currency and prices about a fifth of today's.
@@ -251,7 +253,8 @@ export const distanceBonus = (metres) => 1.7 ** depthOf(metres)
 const paid = new WeakSet()
 export function awardRun(save, run) {
   const none = { earned: 0, gems: 0, fevers: 0, records: [] }
-  if (run?.done !== true || paid.has(run) || !isDistance(run.z) || run.z === 0) return none
+  if (run?.done !== true || paid.has(run)) return none
+  if (!isDistance(run.z) || run.z === 0 || run.z > Number.MAX_SAFE_INTEGER) return none
   const { score, hoops, maxCombo: combo, coins, jumps = 0, gemsFound = 0, gemsSpent = 0 } = run
   const { feversFound = 0, feversSpent = 0 } = run
   const distance = run.distance ?? run.z
@@ -270,9 +273,18 @@ export function awardRun(save, run) {
   const a = arcade(save)
   const reached = Math.max(a.club, clubOf(distance))
   const bonus = LAND_GEMS.slice(a.club + 1, reached + 1).reduce((sum, gems) => sum + gems, 0)
-  const gems = a.gems + gemsFound - gemsSpent + bonus
-  const fevers = a.fevers + feversFound - feversSpent
-  if (!isCount(fevers) || !isCount(a.bank + a.spent + earned) || !isCount(gems) || !isCount(a.runs + 1))
+  // Apply each net change once. Adding pickups to a full wallet before
+  // subtracting the spend could round away individual gems or charges.
+  const gems = a.gems + (gemsFound - gemsSpent) + bonus
+  const fevers = a.fevers + (feversFound - feversSpent)
+  if (
+    !isCount(fevers) ||
+    !isCount(a.bank + a.spent + earned) ||
+    !isCount(gems) ||
+    !isCount(gemsFound + bonus) ||
+    !isCount(a.wormholes + jumps) ||
+    !isCount(a.runs + 1)
+  )
     return none
   paid.add(run)
   a.runs++
