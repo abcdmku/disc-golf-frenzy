@@ -59,10 +59,10 @@ function route(seed, row) {
 // Keep open air between them so the following hoop is always readable.
 export const ROW = 36
 const HOOP = 17
-// A Gem is a real find: about one row in five hundred, never in the opening, and
+// A Gem is a real find: about one row in two thousand, never in the opening, and
 // off to the side so you have to go and get it.
-const GEM_ODDS = 0.002
-// A Rainbow Fever charge is rarer still.
+const GEM_ODDS = 0.0005
+// A Rainbow Fever charge is rare too, though not as rare as a Gem.
 const WILD_ODDS = 0.0008
 
 function spawn(objects, seed, row) {

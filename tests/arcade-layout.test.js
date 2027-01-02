@@ -94,7 +94,7 @@ test('each gap holds one toy, apart from the opening runway that catches every l
   }
 })
 
-test('gems are extremely rare, fever charges rarer still, and neither is out of reach', () => {
+test('fever charges are rare, gems rarer still, and neither is out of reach', () => {
   let gems = 0,
     charges = 0,
     rows = 0
@@ -110,6 +110,6 @@ test('gems are extremely rare, fever charges rarer still, and neither is out of 
       assert(o.row > 5 && Math.abs(o.x) <= 9 && o.y < 12)
     }
   }
-  assert(gems > 0 && gems / rows < 0.0035, `${gems} gems in ${rows} rows`)
-  assert(charges > 0 && charges < gems * 0.7, `${charges} charges, ${gems} gems`)
+  assert(charges > 0 && charges / rows < 0.0015, `${charges} charges in ${rows} rows`)
+  assert(gems > 0 && gems < charges * 0.7, `${gems} gems, ${charges} charges`)
 })
